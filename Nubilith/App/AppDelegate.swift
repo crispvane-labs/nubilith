@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = buildAlphabetizedMainMenu()
         syncMenuStates()
         windowCoordinator.showMainWindow()
+        appState.startWeatherEngine()
     }
 
     /// Keep Nubilith resident in the Dock when the last window closes so the live static Dock icon keeps updating.
@@ -128,6 +129,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         addLocation.target = self
         menu.addItem(addLocation)
+
+        let refreshWeather = NSMenuItem(
+            title: "Refresh Weather",
+            action: #selector(handleRefreshWeather),
+            keyEquivalent: ""
+        )
+        refreshWeather.target = self
+        menu.addItem(refreshWeather)
 
         let showMain = NSMenuItem(
             title: "Show Main Window",
@@ -302,6 +311,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func handleAddLocation() {
         windowCoordinator.showMainWindow()
         appState.isAddLocationSheetPresented = true
+    }
+
+    @objc private func handleRefreshWeather() {
+        Task { @MainActor in
+            await appState.refreshSelectedAndDockLocations()
+        }
     }
 
     @objc private func handleShowMainWindow() {

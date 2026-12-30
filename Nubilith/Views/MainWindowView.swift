@@ -70,42 +70,87 @@ struct MainWindowView: View {
 
     private var selectedLocationSummaryCard: some View {
         let active = appState.selectedLocation
+        let snapshot = appState.selectedWeatherSnapshot
+        let errorText = appState.selectedWeatherError
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Selected Location")
-                .font(MonochromeTypography.headline)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(active.displayTitle)
+                        .font(MonochromeTypography.title)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(active.displaySubtitle)
+                        .font(MonochromeTypography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
-            Text(active.displayTitle)
-                .font(MonochromeTypography.title)
-                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 12)
 
-            Text(active.displaySubtitle)
-                .font(MonochromeTypography.body)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 12) {
-                Text("Planet:")
-                    .font(MonochromeTypography.bodyBold)
-                Text(active.planet)
-                    .font(MonochromeTypography.body)
+                MonochromeButton(
+                    appState.isRefreshingWeather ? "Refreshing..." : "Refresh Weather",
+                    isSelected: appState.isRefreshingWeather
+                ) {
+                    Task { await appState.refreshWeather(for: active) }
+                }
+                .disabled(appState.isRefreshingWeather)
             }
 
-            if let lat = active.latitude, let lon = active.longitude {
-                HStack(spacing: 12) {
-                    Text("Approximate Coordinates:")
-                        .font(MonochromeTypography.bodyBold)
-                    Text(String(format: "%.2f°, %.2f°", lat, lon))
-                        .font(MonochromeTypography.body)
+            Divider().overlay(palette.border)
+
+            if let snapshot {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text(TemperatureFormatterHelper.formatted(snapshot.temperatureCelsius, unit: appState.temperatureUnit))
+                        .font(.system(size: 42, weight: .bold))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(snapshot.condition.summaryLabel)
+                            .font(MonochromeTypography.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(snapshot.paraphrasedSummary)
+                            .font(MonochromeTypography.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-            } else if active.kind == .planetaryReference {
-                Text("Planetary Reference Mode: NASA public-domain Solar System atmospheric reference data will be displayed in Feature 3 (explicitly labeled as reference data, not live Earth telemetry).")
+
+                if let high = snapshot.highCelsius, let low = snapshot.lowCelsius {
+                    Text("High \(TemperatureFormatterHelper.formatted(high, unit: appState.temperatureUnit))  •  Low \(TemperatureFormatterHelper.formatted(low, unit: appState.temperatureUnit))")
+                        .font(MonochromeTypography.bodyBold)
+                }
+
+                if snapshot.isReferenceData, let notes = snapshot.planetaryNotes {
+                    Text("Planetary Reference Notice: \(notes)")
+                        .font(MonochromeTypography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(AlternatingDottedBorder(cornerRadius: 10, lineWidth: 2))
+                }
+
+                if snapshot.isCachedOffline {
+                    Text("Offline Cache Active: Showing last saved weather reading from \(snapshot.fetchedAt.formatted(date: .abbreviated, time: .shortened)).")
+                        .font(MonochromeTypography.bodyBold)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("Forecast points loaded: \(snapshot.hourly.count) hourly, \(snapshot.daily.count) daily  •  Updated \(snapshot.fetchedAt.formatted(date: .omitted, time: .shortened))")
+                    .font(MonochromeTypography.body)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(snapshot.providerAttribution)
                     .font(MonochromeTypography.body)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Click Refresh Current Location in the sidebar to detect your Mac's approximate location, or add a manual location.")
+                Text("No weather data loaded yet for this location. Click Refresh Weather (or Refresh Current Location in the sidebar first if using Current Location).")
                     .font(MonochromeTypography.body)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let errorText {
+                Text(errorText)
+                    .font(MonochromeTypography.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(AlternatingDottedBorder(cornerRadius: 10, lineWidth: 2))
             }
         }
         .padding(20)

@@ -148,6 +148,23 @@ struct SettingsWindowView: View {
                     }
                 }
             }
+
+            Divider().overlay(palette.border)
+
+            Text("Earth Weather Data Provider")
+                .font(MonochromeTypography.bodyBold)
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(WeatherProviderMode.allCases) { mode in
+                    MonochromeButton(
+                        mode.title,
+                        isSelected: appState.weatherProviderMode == mode,
+                        fillWidth: true
+                    ) {
+                        appState.weatherProviderMode = mode
+                    }
+                }
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)

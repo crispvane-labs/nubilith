@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
         static let savedLocations = "nubilith.savedLocations"
         static let selectedLocationID = "nubilith.selectedLocationID"
         static let dockSourceLocationID = "nubilith.dockSourceLocationID"
+        static let weatherProviderMode = "nubilith.weatherProviderMode"
     }
 
     @Published var appearanceMode: AppearanceMode {
@@ -44,12 +45,20 @@ final class AppState: ObservableObject {
     @Published var refreshInterval: RefreshInterval {
         didSet {
             defaults.set(refreshInterval.rawValue, forKey: Keys.refreshInterval)
+            WeatherRefreshScheduler.shared.rescheduleTimer(interval: refreshInterval)
         }
     }
 
     @Published var showDockTemperature: Bool {
         didSet {
             defaults.set(showDockTemperature, forKey: Keys.showDockTemperature)
+        }
+    }
+
+    @Published var weatherProviderMode: WeatherProviderMode {
+        didSet {
+            defaults.set(weatherProviderMode.rawValue, forKey: Keys.weatherProviderMode)
+            Task { await refreshSelectedAndDockLocations() }
         }
     }
 
@@ -64,14 +73,20 @@ final class AppState: ObservableObject {
     @Published var selectedLocationID: String {
         didSet {
             defaults.set(selectedLocationID, forKey: Keys.selectedLocationID)
+            Task { await refreshWeather(for: selectedLocation) }
         }
     }
 
     @Published var dockSourceLocationID: String {
         didSet {
             defaults.set(dockSourceLocationID, forKey: Keys.dockSourceLocationID)
+            Task { await refreshWeather(for: dockSourceLocation) }
         }
     }
+
+    @Published var snapshotsByLocationID: [String: WeatherSnapshot] = [:]
+    @Published var weatherErrorsByLocationID: [String: String] = [:]
+    @Published var isRefreshingWeather: Bool = false
 
     @Published var isSettingsWindowVisible: Bool = false
     @Published var isAddLocationSheetPresented: Bool = false
@@ -91,6 +106,8 @@ final class AppState: ObservableObject {
         let savedRefresh = (defaults.object(forKey: Keys.refreshInterval) as? Int)
             .flatMap(RefreshInterval.init(rawValue:)) ?? .thirtyMinutes
         let savedDockTemp = defaults.object(forKey: Keys.showDockTemperature) as? Bool ?? true
+        let savedProvider = defaults.string(forKey: Keys.weatherProviderMode)
+            .flatMap(WeatherProviderMode.init(rawValue:)) ?? .openMeteo
 
         let decodedLocations: [SavedLocation]
         if let data = defaults.data(forKey: Keys.savedLocations),
@@ -110,9 +127,84 @@ final class AppState: ObservableObject {
         self.temperatureUnit = savedUnit
         self.refreshInterval = savedRefresh
         self.showDockTemperature = savedDockTemp
+        self.weatherProviderMode = savedProvider
         self.savedLocations = decodedLocations
         self.selectedLocationID = loadedSelectedID
         self.dockSourceLocationID = loadedDockSourceID
+    }
+
+    var selectedWeatherSnapshot: WeatherSnapshot? {
+        snapshotsByLocationID[selectedLocation.id]
+    }
+
+    var dockSourceWeatherSnapshot: WeatherSnapshot? {
+        snapshotsByLocationID[dockSourceLocation.id]
+    }
+
+    var selectedWeatherError: String? {
+        weatherErrorsByLocationID[selectedLocation.id]
+    }
+
+    func startWeatherEngine() {
+        LocationService.shared.onLocationUpdated = { [weak self] in
+            guard let self else { return }
+            Task { await self.refreshWeather(for: self.currentDeviceLocation) }
+        }
+        WeatherRefreshScheduler.shared.start(interval: refreshInterval) { [weak self] in
+            guard let self else { return }
+            Task { await self.refreshSelectedAndDockLocations() }
+        }
+        Task {
+            await loadCachedSnapshots()
+            await refreshSelectedAndDockLocations()
+        }
+    }
+
+    func loadCachedSnapshots() async {
+        for location in allLocations {
+            if let cached = await WeatherCacheStore.shared.load(locationID: location.id) {
+                snapshotsByLocationID[location.id] = cached
+            }
+        }
+    }
+
+    func refreshSelectedAndDockLocations() async {
+        await refreshWeather(for: selectedLocation)
+        if dockSourceLocation.id != selectedLocation.id {
+            await refreshWeather(for: dockSourceLocation)
+        }
+    }
+
+    func refreshWeather(for location: SavedLocation) async {
+        isRefreshingWeather = true
+        weatherErrorsByLocationID[location.id] = nil
+
+        let provider: any WeatherDataProvider
+        if location.kind == .planetaryReference {
+            provider = PlanetaryReferenceProvider()
+        } else {
+            switch weatherProviderMode {
+            case .openMeteo:
+                provider = OpenMeteoProvider()
+            case .weatherKit:
+                provider = WeatherKitProvider()
+            }
+        }
+
+        do {
+            let snapshot = try await provider.fetchWeather(for: location)
+            snapshotsByLocationID[location.id] = snapshot
+            await WeatherCacheStore.shared.save(snapshot: snapshot)
+        } catch {
+            if let cached = await WeatherCacheStore.shared.load(locationID: location.id) {
+                snapshotsByLocationID[location.id] = cached
+                weatherErrorsByLocationID[location.id] = "\(error.localizedDescription) Showing last cached forecast."
+            } else {
+                weatherErrorsByLocationID[location.id] = error.localizedDescription
+            }
+        }
+
+        isRefreshingWeather = false
     }
 
     var currentDeviceLocation: SavedLocation {

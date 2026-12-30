@@ -17,6 +17,7 @@ final class LocationService: NSObject, ObservableObject {
 
     private let manager = CLLocationManager()
     private let geocoder = CLGeocoder()
+    var onLocationUpdated: (() -> Void)?
 
     override private init() {
         self.authorizationStatus = manager.authorizationStatus
@@ -70,6 +71,7 @@ final class LocationService: NSObject, ObservableObject {
                     self.statusMessage = "Approximate coordinates detected. Place name lookup unavailable offline."
                 }
                 self.isLocating = false
+                self.onLocationUpdated?()
             }
         }
     }
