@@ -32,7 +32,6 @@ struct HourlyForecastView: View {
 
                             let glyph = DockIconRenderer.shared.renderIcon(
                                 condition: point.condition,
-                                temperatureText: nil,
                                 isDark: colorScheme == .dark,
                                 pixelSize: 96
                             )

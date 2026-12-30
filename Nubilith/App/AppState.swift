@@ -13,7 +13,6 @@ final class AppState: ObservableObject {
         static let launchAtLogin = "nubilith.launchAtLogin"
         static let temperatureUnit = "nubilith.temperatureUnit"
         static let refreshInterval = "nubilith.refreshInterval"
-        static let showDockTemperature = "nubilith.showDockTemperature"
         static let savedLocations = "nubilith.savedLocations"
         static let selectedLocationID = "nubilith.selectedLocationID"
         static let dockSourceLocationID = "nubilith.dockSourceLocationID"
@@ -49,13 +48,6 @@ final class AppState: ObservableObject {
         didSet {
             defaults.set(refreshInterval.rawValue, forKey: Keys.refreshInterval)
             WeatherRefreshScheduler.shared.rescheduleTimer(interval: refreshInterval)
-        }
-    }
-
-    @Published var showDockTemperature: Bool {
-        didSet {
-            defaults.set(showDockTemperature, forKey: Keys.showDockTemperature)
-            updateDockIcon()
         }
     }
 
@@ -120,7 +112,6 @@ final class AppState: ObservableObject {
             .flatMap(TemperatureUnit.init(rawValue:)) ?? .celsius
         let savedRefresh = (defaults.object(forKey: Keys.refreshInterval) as? Int)
             .flatMap(RefreshInterval.init(rawValue:)) ?? .thirtyMinutes
-        let savedDockTemp = defaults.object(forKey: Keys.showDockTemperature) as? Bool ?? true
         let savedProvider = defaults.string(forKey: Keys.weatherProviderMode)
             .flatMap(WeatherProviderMode.init(rawValue:)) ?? .openMeteo
 
@@ -150,7 +141,6 @@ final class AppState: ObservableObject {
         self.launchAtLogin = savedLaunch
         self.temperatureUnit = savedUnit
         self.refreshInterval = savedRefresh
-        self.showDockTemperature = savedDockTemp
         self.weatherProviderMode = savedProvider
         self.savedLocations = decodedLocations
         self.selectedLocationID = loadedSelectedID
@@ -240,22 +230,9 @@ final class AppState: ObservableObject {
     }
 
     func updateDockIcon() {
-        let snapshot = dockSourceWeatherSnapshot
-        let condition = snapshot?.condition ?? .offlineUnknown
-        let tempText: String?
-        if showDockTemperature, let snapshot {
-            tempText = TemperatureFormatterHelper.formatted(
-                snapshot.temperatureCelsius,
-                unit: temperatureUnit,
-                includeUnit: false
-            )
-        } else {
-            tempText = nil
-        }
-
+        let condition = dockSourceWeatherSnapshot?.condition ?? .offlineUnknown
         currentDockPreviewImage = DockIconRenderer.shared.applyToDock(
             condition: condition,
-            temperatureText: tempText,
             isDark: effectiveIsDarkAppearance()
         )
     }

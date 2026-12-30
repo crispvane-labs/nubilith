@@ -39,7 +39,6 @@ struct DailyForecastView: View {
 
                         let glyph = DockIconRenderer.shared.renderIcon(
                             condition: day.condition,
-                            temperatureText: nil,
                             isDark: colorScheme == .dark,
                             pixelSize: 88
                         )

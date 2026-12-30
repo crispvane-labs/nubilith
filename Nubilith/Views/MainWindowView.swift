@@ -125,18 +125,11 @@ struct MainWindowView: View {
 
                 Text(
                     dockSnapshot.map {
-                        "Active Static Icon: \($0.condition.summaryLabel) • \(TemperatureFormatterHelper.formatted($0.temperatureCelsius, unit: appState.temperatureUnit))"
+                        "Active Static Icon: \($0.condition.summaryLabel) (pure monochrome weather shapes only)"
                     } ?? "Active Static Icon: Waiting for pinned location weather reading."
                 )
                 .font(MonochromeTypography.body)
                 .fixedSize(horizontal: false, vertical: true)
-
-                MonochromeButton(
-                    "Show Temperature on Static Dock Icon",
-                    isSelected: appState.showDockTemperature
-                ) {
-                    appState.showDockTemperature.toggle()
-                }
             }
         }
         .padding(20)

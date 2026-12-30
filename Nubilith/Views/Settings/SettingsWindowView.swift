@@ -111,13 +111,6 @@ struct SettingsWindowView: View {
                 }
             }
 
-            MonochromeButton(
-                "Show Temperature on Static Dock Icon",
-                isSelected: appState.showDockTemperature
-            ) {
-                appState.showDockTemperature.toggle()
-            }
-
             HStack(spacing: 12) {
                 ForEach(RefreshInterval.allCases) { interval in
                     MonochromeButton(

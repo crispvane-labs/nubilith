@@ -9,16 +9,14 @@ final class DockIconRenderer {
     private init() {}
 
     /// Renders a 100% original, non-animated, high-contrast monochrome static weather icon (1024x1024 px)
-    /// and applies it directly to `NSApplication.shared.applicationIconImage`.
+    /// displaying pure weather condition shapes only (no temperature text) and applies it to the Dock.
     @discardableResult
     func applyToDock(
         condition: WeatherConditionKind,
-        temperatureText: String?,
         isDark: Bool
     ) -> NSImage {
         let image = renderIcon(
             condition: condition,
-            temperatureText: temperatureText,
             isDark: isDark,
             pixelSize: 1024
         )
@@ -30,7 +28,6 @@ final class DockIconRenderer {
 
     func renderIcon(
         condition: WeatherConditionKind,
-        temperatureText: String?,
         isDark: Bool,
         pixelSize: Int = 512
     ) -> NSImage {
@@ -89,18 +86,16 @@ final class DockIconRenderer {
         ctx.strokePath()
         ctx.restoreGState()
 
-        // Clip interior artwork to tile
+        // Clip interior artwork to tile and center weather shapes boldly across the full tile
         ctx.saveGState()
         ctx.addPath(tilePath)
         ctx.clip()
 
-        let hasTemp = (temperatureText?.isEmpty == false)
-        // Shift artwork slightly upward when temperature pill is displayed
         let artRect = CGRect(
-            x: tileRect.minX + tileRect.width * 0.14,
-            y: tileRect.minY + tileRect.height * (hasTemp ? 0.30 : 0.16),
-            width: tileRect.width * 0.72,
-            height: tileRect.height * (hasTemp ? 0.56 : 0.68)
+            x: tileRect.minX + tileRect.width * 0.12,
+            y: tileRect.minY + tileRect.height * 0.14,
+            width: tileRect.width * 0.76,
+            height: tileRect.height * 0.72
         )
 
         drawConditionArtwork(
@@ -110,17 +105,6 @@ final class DockIconRenderer {
             fg: fgColor,
             bg: bgColor
         )
-
-        if let temperatureText, !temperatureText.isEmpty {
-            drawTemperaturePill(
-                text: temperatureText,
-                tileRect: tileRect,
-                ctx: ctx,
-                fg: fgColor,
-                bg: bgColor,
-                isDark: isDark
-            )
-        }
 
         ctx.restoreGState()
 
@@ -464,51 +448,5 @@ final class DockIconRenderer {
 
         drawFourPointStar(center: CGPoint(x: rect.minX + minDim * 0.16, y: rect.maxY - minDim * 0.18), radius: minDim * 0.08, ctx: ctx, fg: fg)
         drawFourPointStar(center: CGPoint(x: rect.maxX - minDim * 0.14, y: rect.minY + minDim * 0.18), radius: minDim * 0.06, ctx: ctx, fg: fg)
-    }
-
-    // MARK: - Temperature Readout Pill
-
-    private func drawTemperaturePill(
-        text: String,
-        tileRect: CGRect,
-        ctx: CGContext,
-        fg: CGColor,
-        bg: CGColor,
-        isDark: Bool
-    ) {
-        let pillHeight = tileRect.height * 0.24
-        let pillWidth = tileRect.width * 0.72
-        let pillRect = CGRect(
-            x: tileRect.midX - pillWidth / 2.0,
-            y: tileRect.minY + tileRect.height * 0.06,
-            width: pillWidth,
-            height: pillHeight
-        )
-        let pillPath = CGPath(
-            roundedRect: pillRect,
-            cornerWidth: pillHeight * 0.46,
-            cornerHeight: pillHeight * 0.46,
-            transform: nil
-        )
-
-        ctx.saveGState()
-        ctx.addPath(pillPath)
-        ctx.setFillColor(fg)
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        let textColor: NSColor = isDark ? .black : .white
-        let fontSize = pillHeight * 0.72
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: fontSize, weight: .heavy),
-            .foregroundColor: textColor
-        ]
-        let attributed = NSAttributedString(string: text, attributes: attrs)
-        let textSize = attributed.size()
-        let drawPoint = NSPoint(
-            x: pillRect.midX - textSize.width / 2.0,
-            y: pillRect.midY - textSize.height / 2.0
-        )
-        attributed.draw(at: drawPoint)
     }
 }

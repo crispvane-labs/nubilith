@@ -44,7 +44,6 @@ struct CurrentHeroView: View {
                 HStack(alignment: .center, spacing: 20) {
                     let heroArt = DockIconRenderer.shared.renderIcon(
                         condition: snapshot.condition,
-                        temperatureText: nil,
                         isDark: colorScheme == .dark,
                         pixelSize: 224
                     )
