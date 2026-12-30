@@ -47,6 +47,20 @@ struct ShortcutBinding: Codable, Equatable, Sendable {
     }
 }
 
+enum ShortcutPolicy {
+    /// Combinations reserved by macOS system menus or Nubilith's standard menu items.
+    static func isReserved(_ binding: ShortcutBinding) -> Bool {
+        guard binding.command else { return false }
+        switch (binding.control, binding.option, binding.shift) {
+        case (false, false, false): return "qwhmcvxza".contains(binding.key)
+        case (false, false, true): return "zq345".contains(binding.key)
+        case (false, true, false): return "hdmw".contains(binding.key)
+        case (true, false, false): return "qf".contains(binding.key)
+        default: return false
+        }
+    }
+}
+
 enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case light
     case dark
@@ -132,31 +146,65 @@ enum HelpTopic: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    struct ResourceLink: Identifiable, Sendable {
+        let title: String
+        let url: String
+        var id: String { url }
+    }
+
+    var links: [ResourceLink] {
+        switch self {
+        case .featuresAndUsage:
+            return []
+        case .legalAndLicenses:
+            return [ResourceLink(title: "Documentation & Legal Pages", url: "https://crispvanelabs.com/nubilith")]
+        case .privacyAndSecurity:
+            return [
+                ResourceLink(title: "Nubilith Privacy Policy", url: "https://crispvanelabs.com/nubilith/privacy"),
+                ResourceLink(title: "Open-Meteo Terms & Privacy", url: "https://open-meteo.com/en/terms")
+            ]
+        case .reportAConcern:
+            return [
+                ResourceLink(title: "Support Page", url: "https://crispvanelabs.com/nubilith/support")
+            ]
+        case .thirdPartyNotices:
+            return [
+                ResourceLink(title: "Open-Meteo.com", url: "https://open-meteo.com/"),
+                ResourceLink(title: "Creative Commons Attribution 4.0", url: "https://creativecommons.org/licenses/by/4.0/"),
+                ResourceLink(title: "NASA Planetary Fact Sheets", url: "https://nssdc.gsfc.nasa.gov/planetary/factsheet/")
+            ]
+        }
+    }
+
     var bodyText: String {
         switch self {
         case .featuresAndUsage:
             return """
-            Nubilith displays weather forecasts for your Mac's current location or any manually entered suburb, neighbourhood, or city, country, and planet (defaulting to Earth), and updates its static monochrome Dock icon while running.
+            Nubilith displays weather forecasts for your Mac's current location or any manually entered suburb, neighbourhood, or city, country, and planet (defaulting to Earth), and updates its static monochrome weather-shape Dock icon while running.
 
             • Use the top-right gear button (or the Settings menu) to show or hide the Settings window.
             • Switch between Light mode, Dark mode, and Auto mode from Settings → Switch Light/Dark modes.
             • Closing the main window keeps Nubilith resident in the Dock; click the Dock icon or choose File → Show Main Window to reopen it.
+            • Forecast hours, days, sunrise, and sunset use the local time of the location shown.
+            • Forecasts may be inaccurate or delayed. Do not rely on Nubilith for safety-critical decisions; follow official warnings from your local meteorological service.
             """
         case .legalAndLicenses:
             return """
-            Nubilith is an original macOS weather application developed by CrispVane Labs.
+            Nubilith is a native macOS weather application developed by CrispVane Labs.
 
-            • Trademark Notice: "Nubilith", the Nubilith monochrome app icon, custom static Dock weather illustrations, and "CrispVane Labs" are reserved brand identifiers.
-            • Documentation & Legal Pages: https://crispvanelabs.com/nubilith
+            • Trade Marks: CrispVane Labs claims "Nubilith", the Nubilith app icon, its static Dock weather illustrations, and "CrispVane Labs" as proprietary brand identifiers. This notice does not represent trademark registration.
+            • Non-Affiliation: Nubilith is an independent application and is not affiliated with, sponsored by, or endorsed by Apple Inc., NASA, or Open-Meteo.
+            • Apple, Mac, and macOS are trademarks of Apple Inc., registered in the U.S. and other countries and regions.
             """
         case .privacyAndSecurity:
             return """
-            Nubilith is designed as a zero-PII, local-first macOS application running under Apple App Sandbox.
+            Nubilith has no user accounts, analytics, or advertising SDKs, and CrispVane Labs receives none of your data. It runs inside the Apple App Sandbox.
 
-            • No user accounts, analytics, or advertising SDKs are included.
-            • Settings, saved locations, and window positions are stored strictly locally on your Mac.
-            • Optional Location Services access uses coarse city/suburb-level accuracy only to fetch forecasts.
-            • Privacy Policy: https://crispvanelabs.com/nubilith/privacy
+            • Forecasts: Approximate coordinates (rounded to ~1 km / two decimal places) are sent to Open-Meteo (or Apple Weather when entitled), which receives standard network metadata such as your IP address.
+            • Place Search: The suburb/city and country you type for Earth lookups are sent to Open-Meteo's geocoding service.
+            • Current Location (Optional): If you grant macOS Location Services permission, Apple's geocoder resolves your coarse position into a place label, and the last coarse fix (~1 km) is stored locally so forecasts refresh on relaunch.
+            • Local Storage: Settings, saved locations, and window positions stay on your Mac. Removing a saved location deletes its local forecast cache.
+            • Solar System Planets: Non-Earth planets use bundled NASA reference data and send zero network requests.
             """
         case .reportAConcern:
             return """
@@ -167,11 +215,11 @@ enum HelpTopic: String, CaseIterable, Identifiable, Sendable {
             """
         case .thirdPartyNotices:
             return """
-            Nubilith v1.0 uses zero third-party compiled runtime libraries.
+            Nubilith v0.1.0 bundles zero third-party compiled runtime libraries.
 
-            • Open-Meteo (local development / non-commercial provider): Weather and geocoding data attributed to Open-Meteo.com under CC BY 4.0.
-            • Apple WeatherKit (commercial / Mac App Store provider): When active, weather data is provided by Apple Weather with required attribution.
-            • NASA Planetary Fact Sheet (non-Earth planets): Public-domain atmospheric reference data, explicitly labeled as reference information rather than live terrestrial telemetry.
+            • Open-Meteo: Weather, air-quality, and geocoding data attributed to Open-Meteo.com under CC BY 4.0 (separate API service terms and commercial usage plans apply).
+            • Apple Weather: Shown with required Apple attribution only in builds signed with the WeatherKit entitlement.
+            • NASA Planetary Fact Sheets (non-Earth planets): Public-domain atmospheric reference values, explicitly labeled as reference information rather than live terrestrial telemetry.
             """
         }
     }

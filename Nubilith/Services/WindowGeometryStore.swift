@@ -1,4 +1,5 @@
 import AppKit
+import ColorSync
 import Foundation
 
 struct SavedWindowGeometry: Codable, Sendable {
@@ -7,6 +8,7 @@ struct SavedWindowGeometry: Codable, Sendable {
     var width: Double
     var height: Double
     var screenDisplayID: UInt32?
+    var screenUUID: String?
 
     var rect: NSRect {
         NSRect(x: x, y: y, width: width, height: height)
@@ -32,6 +34,8 @@ final class WindowGeometryStore {
     }
 
     func save(window: NSWindow, id: String) {
+        // Temporary fullscreen or minimized frames must not overwrite the user's chosen layout.
+        guard !window.styleMask.contains(.fullScreen), !window.isMiniaturized else { return }
         let frame = window.frame
         let displayID = screenDisplayID(for: window.screen)
         let record = SavedWindowGeometry(
@@ -39,7 +43,8 @@ final class WindowGeometryStore {
             y: frame.origin.y,
             width: frame.size.width,
             height: frame.size.height,
-            screenDisplayID: displayID
+            screenDisplayID: displayID,
+            screenUUID: displayID.flatMap(screenUUID(for:))
         )
         if let encoded = try? JSONEncoder().encode(record) {
             defaults.set(encoded, forKey: keyPrefix + id)
@@ -56,7 +61,7 @@ final class WindowGeometryStore {
            let saved = try? JSONDecoder().decode(SavedWindowGeometry.self, from: data) {
             let clampedFrame = clampRectToAvailableScreen(
                 saved.rect,
-                preferredDisplayID: saved.screenDisplayID
+                preferredScreen: preferredScreen(for: saved)
             )
             window.setFrame(clampedFrame, display: true)
             return
@@ -83,16 +88,9 @@ final class WindowGeometryStore {
         window.setFrame(frame, display: true)
     }
 
-    private func clampRectToAvailableScreen(_ rect: NSRect, preferredDisplayID: UInt32?) -> NSRect {
-        let matchedScreen: NSScreen?
-        if let preferredDisplayID {
-            matchedScreen = NSScreen.screens.first { screenDisplayID(for: $0) == preferredDisplayID }
-        } else {
-            matchedScreen = nil
-        }
-
+    private func clampRectToAvailableScreen(_ rect: NSRect, preferredScreen: NSScreen?) -> NSRect {
         let intersectingScreen = NSScreen.screens.first { $0.visibleFrame.intersects(rect) }
-        let targetScreen = matchedScreen ?? intersectingScreen ?? NSScreen.main ?? NSScreen.screens.first
+        let targetScreen = preferredScreen ?? intersectingScreen ?? NSScreen.main ?? NSScreen.screens.first
         guard let visible = targetScreen?.visibleFrame else {
             return rect
         }
@@ -109,6 +107,19 @@ final class WindowGeometryStore {
         if y + height > visible.maxY { y = max(visible.minY, visible.maxY - height) }
 
         return NSRect(x: x, y: y, width: width, height: height)
+    }
+
+    private func preferredScreen(for saved: SavedWindowGeometry) -> NSScreen? {
+        if let uuid = saved.screenUUID {
+            return NSScreen.screens.first { screenDisplayID(for: $0).flatMap(screenUUID(for:)) == uuid }
+        }
+        guard let displayID = saved.screenDisplayID else { return nil }
+        return NSScreen.screens.first { screenDisplayID(for: $0) == displayID }
+    }
+
+    private func screenUUID(for displayID: UInt32) -> String? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String
     }
 
     private func screenDisplayID(for screen: NSScreen?) -> UInt32? {

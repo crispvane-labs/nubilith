@@ -305,7 +305,7 @@ private struct PlainNSTextFieldRepresentable: NSViewRepresentable {
             textView: NSTextView,
             completions words: [String],
             forPartialWordRange charRange: NSRange,
-            indexOfSelectedItem index: UnsafeMutablePointer<Int>?
+            indexOfSelectedItem index: UnsafeMutablePointer<Int>
         ) -> [String] {
             // Explicitly suppress all autocomplete suggestions.
             return []

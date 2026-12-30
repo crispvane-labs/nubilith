@@ -41,18 +41,27 @@ struct MainWindowView: View {
                             Task { await appState.refreshWeather(for: appState.selectedLocation) }
                         }
 
-                        if let snapshot = appState.selectedWeatherSnapshot, !snapshot.hourly.isEmpty {
-                            HourlyForecastView(
-                                hourly: snapshot.hourly,
-                                unit: appState.temperatureUnit
-                            )
-                        }
+                        if let snapshot = appState.selectedWeatherSnapshot {
+                            let now = Date()
+                            let upcomingHours = snapshot.upcomingHours(now: now)
+                            if !upcomingHours.isEmpty {
+                                HourlyForecastView(
+                                    hourly: upcomingHours,
+                                    unit: appState.temperatureUnit,
+                                    timeZone: snapshot.locationTimeZone,
+                                    now: now
+                                )
+                            }
 
-                        if let snapshot = appState.selectedWeatherSnapshot, !snapshot.daily.isEmpty {
-                            DailyForecastView(
-                                daily: snapshot.daily,
-                                unit: appState.temperatureUnit
-                            )
+                            let upcomingDays = snapshot.upcomingDays(now: now)
+                            if !upcomingDays.isEmpty {
+                                DailyForecastView(
+                                    daily: upcomingDays,
+                                    unit: appState.temperatureUnit,
+                                    timeZone: snapshot.locationTimeZone,
+                                    now: now
+                                )
+                            }
                         }
 
                         if let snapshot = appState.selectedWeatherSnapshot {

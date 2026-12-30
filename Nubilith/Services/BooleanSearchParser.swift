@@ -5,6 +5,7 @@ enum BooleanQueryError: LocalizedError, Equatable {
     case unmatchedParenthesis
     case emptyParentheses
     case trailingOperator
+    case misplacedOperator
     case queryTooComplex
 
     var errorDescription: String? {
@@ -17,8 +18,10 @@ enum BooleanQueryError: LocalizedError, Equatable {
             return "Empty parentheses '()' cannot be evaluated."
         case .trailingOperator:
             return "Search query ends with an incomplete operator (AND, OR, NOT, or NEAR)."
+        case .misplacedOperator:
+            return "An operator (AND, OR, NOT, or NEAR) is missing a search term before or after it."
         case .queryTooComplex:
-            return "Search query exceeds maximum complexity limits (64 tokens / 8 nesting levels)."
+            return "Search query exceeds maximum complexity limits (256 characters / 64 tokens / 8 nesting levels)."
         }
     }
 }
@@ -34,14 +37,20 @@ struct BooleanSearchDocument: Sendable {
 }
 
 enum BooleanSearchParser {
+    static let maxQueryLength = 256
     private static let maxTokens = 64
     private static let maxDepth = 8
+
+    struct NearOperand: Sendable {
+        let field: String?
+        let pattern: String
+    }
 
     indirect enum Node: Sendable {
         case and(Node, Node)
         case or(Node, Node)
         case not(Node)
-        case near(String, String, Int)
+        case near(NearOperand, NearOperand, Int)
         case term(field: String?, pattern: String, isPhrase: Bool)
     }
 
@@ -59,6 +68,7 @@ enum BooleanSearchParser {
     static func parse(_ rawQuery: String) throws -> Node? {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        guard trimmed.count <= maxQueryLength else { throw BooleanQueryError.queryTooComplex }
 
         let tokens = try tokenize(trimmed)
         guard !tokens.isEmpty else { return nil }
@@ -79,8 +89,8 @@ enum BooleanSearchParser {
             return matches(node: lhs, document: document) || matches(node: rhs, document: document)
         case .not(let inner):
             return !matches(node: inner, document: document)
-        case .near(let leftPattern, let rightPattern, let maxDistance):
-            return matchesProximity(leftPattern, rightPattern, maxDistance: maxDistance, text: document.fullText)
+        case .near(let left, let right, let maxDistance):
+            return matchesProximity(left, right, maxDistance: maxDistance, document: document)
         case .term(let field, let pattern, let isPhrase):
             let target: String
             if let field, let scoped = document.fields[field.lowercased()] {
@@ -91,7 +101,7 @@ enum BooleanSearchParser {
                 target = document.fullText
             }
             if isPhrase {
-                return target.lowercased().contains(pattern.lowercased())
+                return fold(target).contains(fold(pattern))
             }
             return matchesWildcardTerm(pattern: pattern, in: target)
         }
@@ -156,7 +166,6 @@ enum BooleanSearchParser {
                 continue
             }
 
-            // Read contiguous word (possibly field:value or field:"phrase")
             var word = ""
             while i < chars.count && !chars[i].isWhitespace && chars[i] != "(" && chars[i] != ")" {
                 if chars[i] == "\"" && word.hasSuffix(":") {
@@ -174,7 +183,9 @@ enum BooleanSearchParser {
                         i += 1
                     }
                     guard closed else { throw BooleanQueryError.unmatchedQuote }
-                    try push(.phrase(field: fieldName, text: phrase))
+                    if !phrase.isEmpty {
+                        try push(.phrase(field: fieldName, text: phrase))
+                    }
                     word = ""
                     break
                 }
@@ -197,7 +208,9 @@ enum BooleanSearchParser {
             } else if let colonIdx = word.firstIndex(of: ":"), colonIdx != word.startIndex, word.index(after: colonIdx) != word.endIndex {
                 let field = String(word[..<colonIdx])
                 let val = String(word[word.index(after: colonIdx)...])
-                try push(.word(field: field, text: val))
+                if !val.isEmpty {
+                    try push(.word(field: field, text: val))
+                }
             } else {
                 try push(.word(field: nil, text: word))
             }
@@ -243,13 +256,16 @@ enum BooleanSearchParser {
                     advance()
                     guard !isAtEnd else { throw BooleanQueryError.trailingOperator }
                     let right = try parseNot(depth: depth)
-                    if case .term(_, let lPat, _) = left, case .term(_, let rPat, _) = right {
-                        left = .near(lPat, rPat, dist)
+                    if case .term(let lField, let lPat, _) = left, case .term(let rField, let rPat, _) = right {
+                        left = .near(
+                            NearOperand(field: lField, pattern: lPat),
+                            NearOperand(field: rField, pattern: rPat),
+                            dist
+                        )
                     } else {
                         left = .and(left, right)
                     }
                 } else if tok == .not || tok == .lParen || isTermToken(tok) {
-                    // Implicit AND between adjacent terms/groups
                     let right = try parseNot(depth: depth)
                     left = .and(left, right)
                 } else {
@@ -260,6 +276,7 @@ enum BooleanSearchParser {
         }
 
         mutating func parseNot(depth: Int) throws -> Node {
+            if depth > maxDepth { throw BooleanQueryError.queryTooComplex }
             if current == .not {
                 advance()
                 guard !isAtEnd else { throw BooleanQueryError.trailingOperator }
@@ -293,7 +310,7 @@ enum BooleanSearchParser {
                 advance()
                 return .term(field: field, pattern: text, isPhrase: false)
             default:
-                throw BooleanQueryError.trailingOperator
+                throw BooleanQueryError.misplacedOperator
             }
         }
 
@@ -305,11 +322,16 @@ enum BooleanSearchParser {
         }
     }
 
-    // MARK: - Linear-Time Wildcard & Proximity Matchers (Zero ReDoS)
+    // MARK: - Bounded Wildcard & Proximity Matchers (Zero ReDoS)
+
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
 
     private static func matchesWildcardTerm(pattern: String, in text: String) -> Bool {
-        let lowerPattern = pattern.lowercased()
-        let lowerText = text.lowercased()
+        let lowerPattern = fold(pattern)
+        let lowerText = fold(text)
+        guard !lowerPattern.isEmpty else { return false }
 
         let hasWildcards = lowerPattern.contains("*") || lowerPattern.contains("?") || lowerPattern.contains("#")
         if !hasWildcards {
@@ -325,28 +347,41 @@ enum BooleanSearchParser {
         return false
     }
 
-    private static func matchesProximity(_ left: String, _ right: String, maxDistance: Int, text: String) -> Bool {
-        let words = extractWords(from: text.lowercased())
-        var leftIndices: [Int] = []
-        var rightIndices: [Int] = []
-
-        for (idx, word) in words.enumerated() {
-            if globMatch(pattern: left.lowercased(), text: word) || word.contains(left.lowercased()) {
-                leftIndices.append(idx)
-            }
-            if globMatch(pattern: right.lowercased(), text: word) || word.contains(right.lowercased()) {
-                rightIndices.append(idx)
-            }
-        }
+    private static func matchesProximity(
+        _ left: NearOperand,
+        _ right: NearOperand,
+        maxDistance: Int,
+        document: BooleanSearchDocument
+    ) -> Bool {
+        let words = extractWords(from: fold(document.fullText))
+        let leftIndices = matchIndices(of: left, in: words, document: document)
+        let rightIndices = matchIndices(of: right, in: words, document: document)
 
         for li in leftIndices {
-            for ri in rightIndices {
-                if abs(li - ri) <= maxDistance + 1 {
-                    return true
-                }
+            for ri in rightIndices where li != ri && abs(li - ri) <= maxDistance + 1 {
+                return true
             }
         }
         return false
+    }
+
+    private static func matchIndices(of operand: NearOperand, in words: [String], document: BooleanSearchDocument) -> [Int] {
+        let pattern = fold(operand.pattern)
+        guard !pattern.isEmpty else { return [] }
+        if let field = operand.field {
+            guard let scoped = document.fields[field.lowercased()],
+                  matchesWildcardTerm(pattern: pattern, in: scoped) else {
+                return []
+            }
+        }
+        let hasWildcards = pattern.contains("*") || pattern.contains("?") || pattern.contains("#")
+        var indices: [Int] = []
+        for (idx, word) in words.enumerated() {
+            if hasWildcards ? globMatch(pattern: pattern, text: word) : word.contains(pattern) {
+                indices.append(idx)
+            }
+        }
+        return indices
     }
 
     private static func extractWords(from text: String) -> [String] {
@@ -361,6 +396,7 @@ enum BooleanSearchParser {
         let t = Array(text)
         let m = p.count
         let n = t.count
+        if m == 0 { return n == 0 }
 
         var dp = Array(repeating: Array(repeating: false, count: n + 1), count: m + 1)
         dp[0][0] = true
@@ -371,14 +407,16 @@ enum BooleanSearchParser {
             }
         }
 
-        for i in 1...m {
-            for j in 1...n {
-                if p[i - 1] == "*" {
-                    dp[i][j] = dp[i - 1][j] || dp[i][j - 1]
-                } else if p[i - 1] == "#" {
-                    dp[i][j] = dp[i - 1][j] || dp[i - 1][j - 1]
-                } else if p[i - 1] == "?" || p[i - 1] == t[j - 1] {
-                    dp[i][j] = dp[i - 1][j - 1]
+        if n > 0 {
+            for i in 1...m {
+                for j in 1...n {
+                    if p[i - 1] == "*" {
+                        dp[i][j] = dp[i - 1][j] || dp[i][j - 1]
+                    } else if p[i - 1] == "#" {
+                        dp[i][j] = dp[i - 1][j] || dp[i - 1][j - 1]
+                    } else if p[i - 1] == "?" || p[i - 1] == t[j - 1] {
+                        dp[i][j] = dp[i - 1][j - 1]
+                    }
                 }
             }
         }

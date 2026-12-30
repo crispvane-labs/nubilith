@@ -10,7 +10,6 @@ final class AppState: ObservableObject {
 
     private enum Keys {
         static let appearanceMode = "nubilith.appearanceMode"
-        static let launchAtLogin = "nubilith.launchAtLogin"
         static let temperatureUnit = "nubilith.temperatureUnit"
         static let refreshInterval = "nubilith.refreshInterval"
         static let savedLocations = "nubilith.savedLocations"
@@ -29,18 +28,14 @@ final class AppState: ObservableObject {
         }
     }
 
-    @Published var launchAtLogin: Bool {
-        didSet {
-            defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
-            loginItemStatusNotice = LoginItemManager.shared.setEnabled(launchAtLogin)
-            onMenuStateDidChange?()
-        }
+    /// Mirrors macOS SMAppService state; mutate via `setLaunchAtLogin(_:)`.
+    @Published private(set) var launchAtLogin: Bool {
+        didSet { onMenuStateDidChange?() }
     }
 
     @Published var temperatureUnit: TemperatureUnit {
         didSet {
             defaults.set(temperatureUnit.rawValue, forKey: Keys.temperatureUnit)
-            updateDockIcon()
         }
     }
 
@@ -92,13 +87,16 @@ final class AppState: ObservableObject {
 
     @Published var snapshotsByLocationID: [String: WeatherSnapshot] = [:]
     @Published var weatherErrorsByLocationID: [String: String] = [:]
-    @Published var isRefreshingWeather: Bool = false
+    @Published private var refreshingLocationIDs: Set<String> = []
+    private var refreshGenerations: [String: Int] = [:]
+    private var appearanceObservation: NSKeyValueObservation?
     @Published var currentDockPreviewImage: NSImage?
 
     @Published var isSettingsWindowVisible: Bool = false
     @Published var isAddLocationSheetPresented: Bool = false
     @Published var selectedHelpTopic: HelpTopic = .featuresAndUsage
     @Published var helpSearchQuery: String = ""
+    @Published var helpSearchFocusRequests: Int = 0
     @Published var loginItemStatusNotice: String?
 
     var onMenuStateDidChange: (() -> Void)?
@@ -106,14 +104,13 @@ final class AppState: ObservableObject {
     private init() {
         let savedAppearance = defaults.string(forKey: Keys.appearanceMode)
             .flatMap(AppearanceMode.init(rawValue:)) ?? .auto
-        let savedLaunch = defaults.object(forKey: Keys.launchAtLogin) as? Bool
-            ?? LoginItemManager.shared.isRegisteredWithSystem
         let savedUnit = defaults.string(forKey: Keys.temperatureUnit)
             .flatMap(TemperatureUnit.init(rawValue:)) ?? .celsius
         let savedRefresh = (defaults.object(forKey: Keys.refreshInterval) as? Int)
             .flatMap(RefreshInterval.init(rawValue:)) ?? .thirtyMinutes
         let savedProvider = defaults.string(forKey: Keys.weatherProviderMode)
-            .flatMap(WeatherProviderMode.init(rawValue:)) ?? .openMeteo
+            .flatMap(WeatherProviderMode.init(rawValue:))
+            .flatMap { WeatherProviderMode.available.contains($0) ? $0 : nil } ?? .openMeteo
 
         let decodedLocations: [SavedLocation]
         if let data = defaults.data(forKey: Keys.savedLocations),
@@ -138,7 +135,7 @@ final class AppState: ObservableObject {
         }
 
         self.appearanceMode = savedAppearance
-        self.launchAtLogin = savedLaunch
+        self.launchAtLogin = LoginItemManager.shared.isRegisteredWithSystem
         self.temperatureUnit = savedUnit
         self.refreshInterval = savedRefresh
         self.weatherProviderMode = savedProvider
@@ -146,6 +143,23 @@ final class AppState: ObservableObject {
         self.selectedLocationID = loadedSelectedID
         self.dockSourceLocationID = loadedDockSourceID
         self.shortcutBindings = decodedShortcuts
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        loginItemStatusNotice = LoginItemManager.shared.setEnabled(enabled)
+        launchAtLogin = LoginItemManager.shared.isRegisteredWithSystem
+    }
+
+    func syncLoginItemStatus() {
+        let current = LoginItemManager.shared.isRegisteredWithSystem
+        if launchAtLogin != current {
+            launchAtLogin = current
+        }
+        loginItemStatusNotice = LoginItemManager.shared.approvalNotice
+    }
+
+    var isRefreshingWeather: Bool {
+        refreshingLocationIDs.contains(selectedLocation.id)
     }
 
     func shortcutBinding(for action: ShortcutAction) -> ShortcutBinding? {
@@ -197,11 +211,7 @@ final class AppState: ObservableObject {
             guard let self else { return }
             Task { await self.refreshWeather(for: self.currentDeviceLocation) }
         }
-        DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor [weak self] in
                 self?.updateDockIcon()
             }
@@ -211,7 +221,9 @@ final class AppState: ObservableObject {
             Task { await self.refreshSelectedAndDockLocations() }
         }
         updateDockIcon()
+        LocationService.shared.refreshIfAlreadyAuthorized()
         Task {
+            await WeatherCacheStore.shared.removeAll(exceptLocationIDs: Set(allLocations.map(\.id)))
             await loadCachedSnapshots()
             await refreshSelectedAndDockLocations()
         }
@@ -254,7 +266,11 @@ final class AppState: ObservableObject {
     }
 
     func refreshWeather(for location: SavedLocation) async {
-        isRefreshingWeather = true
+        if location.kind == .currentDevice, location.latitude == nil, LocationService.shared.isLocating { return }
+
+        let generation = (refreshGenerations[location.id] ?? 0) + 1
+        refreshGenerations[location.id] = generation
+        refreshingLocationIDs.insert(location.id)
         weatherErrorsByLocationID[location.id] = nil
 
         let provider: any WeatherDataProvider
@@ -271,10 +287,15 @@ final class AppState: ObservableObject {
 
         do {
             let snapshot = try await provider.fetchWeather(for: location)
+            guard isCurrentRefresh(generation, for: location.id) else { return }
             snapshotsByLocationID[location.id] = snapshot
-            await WeatherCacheStore.shared.save(snapshot: snapshot)
+            if let cacheErr = await WeatherCacheStore.shared.save(snapshot: snapshot) {
+                weatherErrorsByLocationID[location.id] = cacheErr
+            }
         } catch {
-            if let cached = await WeatherCacheStore.shared.load(locationID: location.id) {
+            let cached = await WeatherCacheStore.shared.load(locationID: location.id)
+            guard isCurrentRefresh(generation, for: location.id) else { return }
+            if let cached {
                 snapshotsByLocationID[location.id] = cached
                 weatherErrorsByLocationID[location.id] = "\(error.localizedDescription) Showing last cached forecast."
             } else {
@@ -282,10 +303,15 @@ final class AppState: ObservableObject {
             }
         }
 
-        isRefreshingWeather = false
+        guard isCurrentRefresh(generation, for: location.id) else { return }
+        refreshingLocationIDs.remove(location.id)
         if location.id == dockSourceLocation.id {
             updateDockIcon()
         }
+    }
+
+    private func isCurrentRefresh(_ generation: Int, for locationID: String) -> Bool {
+        refreshGenerations[locationID] == generation
     }
 
     var currentDeviceLocation: SavedLocation {
@@ -315,12 +341,7 @@ final class AppState: ObservableObject {
     }
 
     func addLocation(_ location: SavedLocation) {
-        if let existing = savedLocations.first(where: {
-            $0.kind == location.kind
-                && $0.locality.lowercased() == location.locality.lowercased()
-                && $0.country.lowercased() == location.country.lowercased()
-                && $0.planet.lowercased() == location.planet.lowercased()
-        }) {
+        if let existing = savedLocations.first(where: { $0.isSamePlace(as: location) }) {
             selectedLocationID = existing.id
             return
         }
@@ -331,6 +352,11 @@ final class AppState: ObservableObject {
     func removeLocation(id: String) {
         guard id != SavedLocation.currentDeviceID else { return }
         savedLocations.removeAll { $0.id == id }
+        refreshGenerations[id] = nil
+        refreshingLocationIDs.remove(id)
+        snapshotsByLocationID[id] = nil
+        weatherErrorsByLocationID[id] = nil
+        Task { await WeatherCacheStore.shared.remove(locationID: id) }
         if selectedLocationID == id {
             selectedLocationID = SavedLocation.currentDeviceID
         }

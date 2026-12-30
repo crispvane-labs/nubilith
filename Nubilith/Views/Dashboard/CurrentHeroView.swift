@@ -91,9 +91,23 @@ struct CurrentHeroView: View {
                         .font(MonochromeTypography.body)
                     Text("•")
                         .font(MonochromeTypography.body)
-                    Text(snapshot.providerAttribution)
-                        .font(MonochromeTypography.body)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let legal = snapshot.providerLegalURL, let url = URL(string: legal) {
+                        Link(snapshot.providerAttribution, destination: url)
+                            .font(MonochromeTypography.body)
+                            .foregroundStyle(palette.foreground)
+                            .underline()
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(snapshot.providerAttribution)
+                            .font(MonochromeTypography.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let lic = snapshot.licenseURL, let licURL = URL(string: lic) {
+                        Link("CC BY 4.0", destination: licURL)
+                            .font(MonochromeTypography.body)
+                            .foregroundStyle(palette.foreground)
+                            .underline()
+                    }
                 }
             } else {
                 Text("No weather data loaded yet for this location. Click Refresh Weather (or Refresh Current Location in the sidebar first if using Current Location).")

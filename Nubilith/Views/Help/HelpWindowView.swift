@@ -1,8 +1,10 @@
+import AppKit
 import SwiftUI
 
 struct HelpWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var appState: AppState
+    @FocusState private var searchFieldFocused: Bool
 
     private var palette: MonochromePalette {
         MonochromePalette(isDark: colorScheme == .dark)
@@ -17,7 +19,9 @@ struct HelpWindowView: View {
     }
 
     private var filteredTopics: [HelpTopic] {
-        guard let node = parsedHelpQuery.node else { return HelpTopic.alphabetical }
+        let result = parsedHelpQuery
+        if result.error != nil { return [] }
+        guard let node = result.node else { return HelpTopic.alphabetical }
         return HelpTopic.alphabetical.filter { topic in
             let doc = BooleanSearchDocument(
                 fullText: "\(topic.title) \(topic.bodyText)",
@@ -40,6 +44,7 @@ struct HelpWindowView: View {
                     text: $appState.helpSearchQuery,
                     disableAutocomplete: true
                 )
+                .focused($searchFieldFocused)
 
                 if let error = queryState.error {
                     Text(error)
@@ -57,7 +62,7 @@ struct HelpWindowView: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {
                     if filteredTopics.isEmpty {
-                        Text("No Help topics matched your search.")
+                        Text(queryState.error == nil ? "No Help topics matched your search." : "Fix the Boolean search syntax above to view matching Help topics.")
                             .font(MonochromeTypography.body)
                     } else {
                         FlowTopicBar(
@@ -69,13 +74,25 @@ struct HelpWindowView: View {
                             ? appState.selectedHelpTopic
                             : filteredTopics[0]
 
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 14) {
                             Text(activeTopic.title)
                                 .font(MonochromeTypography.headline)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text(activeTopic.bodyText)
                                 .font(MonochromeTypography.body)
                                 .fixedSize(horizontal: false, vertical: true)
+
+                            if !activeTopic.links.isEmpty {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ForEach(activeTopic.links) { resource in
+                                        MonochromeButton(resource.title) {
+                                            if let url = URL(string: resource.url) {
+                                                NSWorkspace.shared.open(url)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         .padding(20)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,6 +108,14 @@ struct HelpWindowView: View {
         }
         .background(palette.background)
         .foregroundStyle(palette.foreground)
+        .onAppear {
+            if appState.helpSearchQuery.isEmpty {
+                searchFieldFocused = true
+            }
+        }
+        .onChange(of: appState.helpSearchFocusRequests) { _, _ in
+            searchFieldFocused = true
+        }
     }
 }
 

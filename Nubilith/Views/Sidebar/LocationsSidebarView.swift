@@ -20,7 +20,11 @@ struct LocationsSidebarView: View {
     }
 
     private var filteredSavedLocations: [SavedLocation] {
-        guard let node = parsedSearch.node else {
+        let result = parsedSearch
+        if result.error != nil {
+            return []
+        }
+        guard let node = result.node else {
             return appState.savedLocations
         }
         return appState.savedLocations.filter { loc in

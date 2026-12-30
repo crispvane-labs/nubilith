@@ -1,17 +1,29 @@
 import CoreLocation
 import Foundation
+import Security
 #if canImport(WeatherKit)
 import WeatherKit
 #endif
 
 /// Commercial / Mac App Store weather provider adapter backed by Apple WeatherKit.
-/// Requires a signed Apple Developer WeatherKit App ID capability & provisioning profile.
+/// Only surfaced in UI when the signed app bundle carries the `com.apple.developer.weatherkit` entitlement.
 struct WeatherKitProvider: WeatherDataProvider {
-    let providerName: String = "Apple WeatherKit"
+    let providerName: String = "Apple Weather"
+
+    static var isEntitled: Bool {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(task, "com.apple.developer.weatherkit" as CFString, nil) else {
+            return false
+        }
+        return (value as? Bool) == true
+    }
 
     func fetchWeather(for location: SavedLocation) async throws -> WeatherSnapshot {
         guard let lat = location.latitude, let lon = location.longitude else {
             throw WeatherProviderError.missingCoordinates
+        }
+        guard SafeNumber.validCoordinates(latitude: lat, longitude: lon) else {
+            throw WeatherProviderError.invalidCoordinates
         }
 
         #if canImport(WeatherKit)
@@ -25,8 +37,8 @@ struct WeatherKitProvider: WeatherDataProvider {
                 HourlyForecastPoint(
                     id: "\(item.date.timeIntervalSince1970)",
                     timestamp: item.date,
-                    temperatureCelsius: item.temperature.converted(to: .celsius).value,
-                    precipitationProbability: Int((item.precipitationChance * 100).rounded()),
+                    temperatureCelsius: SafeNumber.clamp(item.temperature.converted(to: .celsius).value, min: -100, max: 70),
+                    precipitationProbability: SafeNumber.roundedInt(SafeNumber.clamp(item.precipitationChance * 100, min: 0, max: 100)),
                     condition: mapCondition(item.condition, isDaylight: item.isDaylight)
                 )
             }
@@ -35,35 +47,40 @@ struct WeatherKitProvider: WeatherDataProvider {
                 DailyForecastPoint(
                     id: "\(day.date.timeIntervalSince1970)",
                     date: day.date,
-                    lowCelsius: day.lowTemperature.converted(to: .celsius).value,
-                    highCelsius: day.highTemperature.converted(to: .celsius).value,
-                    precipitationProbability: Int((day.precipitationChance * 100).rounded()),
+                    lowCelsius: SafeNumber.clamp(day.lowTemperature.converted(to: .celsius).value, min: -100, max: 70),
+                    highCelsius: SafeNumber.clamp(day.highTemperature.converted(to: .celsius).value, min: -100, max: 70),
+                    precipitationProbability: SafeNumber.roundedInt(SafeNumber.clamp(day.precipitationChance * 100, min: 0, max: 100)),
                     condition: mapCondition(day.condition, isDaylight: true)
                 )
             }
 
             let today = weather.dailyForecast.first
             let metrics = WeatherMetrics(
-                uvIndex: Double(current.uvIndex.value),
-                precipitationMm: today?.precipitationAmountByType.precipitation.converted(to: .millimeters).value,
-                windSpeedKmh: current.wind.speed.converted(to: .kilometersPerHour).value,
-                windDirectionDegrees: current.wind.direction.converted(to: .degrees).value,
-                humidityPercent: Int((current.humidity * 100).rounded()),
-                feelsLikeCelsius: current.apparentTemperature.converted(to: .celsius).value,
-                visibilityKm: current.visibility.converted(to: .kilometers).value,
-                pressureHpa: current.pressure.converted(to: .hectopascals).value,
+                uvIndex: SafeNumber.clamp(Double(current.uvIndex.value), min: 0, max: 20),
+                precipitationMm: today.map { SafeNumber.clamp($0.precipitationAmountByType.precipitation.converted(to: .millimeters).value, min: 0, max: 500) },
+                windSpeedKmh: SafeNumber.clamp(current.wind.speed.converted(to: .kilometersPerHour).value, min: 0, max: 500),
+                windDirectionDegrees: SafeNumber.clamp(
+                    (current.wind.direction.converted(to: .degrees).value.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360),
+                    min: 0,
+                    max: 360
+                ),
+                humidityPercent: SafeNumber.roundedInt(SafeNumber.clamp(current.humidity * 100, min: 0, max: 100)),
+                feelsLikeCelsius: SafeNumber.clamp(current.apparentTemperature.converted(to: .celsius).value, min: -100, max: 75),
+                visibilityKm: SafeNumber.clamp(current.visibility.converted(to: .kilometers).value, min: 0, max: 500),
+                pressureHpa: SafeNumber.clamp(current.pressure.converted(to: .hectopascals).value, min: 850, max: 1100),
                 sunrise: today?.sun.sunrise,
                 sunset: today?.sun.sunset,
                 airQualityIndex: nil,
                 airQualityCategory: nil
             )
 
-            let advisories: [WeatherAdvisory] = (weather.weatherAlerts ?? []).enumerated().map { idx, alert in
+            let advisories: [WeatherAdvisory] = (weather.weatherAlerts ?? []).prefix(20).enumerated().map { idx, alert in
                 WeatherAdvisory(
                     id: "wk-alert-\(idx)",
                     headline: alert.summary,
-                    summary: "Issued by \(alert.source). Open details for full official bulletin.",
-                    severity: "\(alert.severity)"
+                    summary: "Issued by \(alert.source). Open official bulletin for full safety guidance.",
+                    severity: "\(alert.severity)",
+                    detailsURL: alert.detailsURL.absoluteString
                 )
             }
 
@@ -73,18 +90,20 @@ struct WeatherKitProvider: WeatherDataProvider {
                 isDaytime: current.isDaylight,
                 isReferenceData: false,
                 isCachedOffline: false,
-                temperatureCelsius: current.temperature.converted(to: .celsius).value,
+                temperatureCelsius: SafeNumber.clamp(current.temperature.converted(to: .celsius).value, min: -100, max: 70),
                 highCelsius: dailyPoints.first?.highCelsius,
                 lowCelsius: dailyPoints.first?.lowCelsius,
                 condition: condition,
-                paraphrasedSummary: "\(condition.summaryLabel) • winds near \(Int((metrics.windSpeedKmh ?? 0).rounded())) km/h",
+                paraphrasedSummary: "\(condition.summaryLabel) • winds near \(SafeNumber.roundedInt(metrics.windSpeedKmh ?? 0)) km/h",
                 hourly: hourlyPoints,
                 daily: dailyPoints,
                 metrics: metrics,
                 advisories: advisories,
                 providerAttribution: "Weather data provided by Apple Weather",
                 providerLegalURL: "https://weatherkit.apple.com/legal-attribution.html",
-                planetaryNotes: nil
+                planetaryNotes: nil,
+                licenseURL: nil,
+                utcOffsetSeconds: nil
             )
         } catch {
             throw WeatherProviderError.weatherKitProvisioningRequired(error.localizedDescription)
@@ -118,7 +137,7 @@ struct WeatherKitProvider: WeatherDataProvider {
         case .windy, .breezy, .blowingDust:
             return .windy
         default:
-            return isDaylight ? .partlyCloudyDay : .partlyCloudyNight
+            return .offlineUnknown
         }
     }
     #endif

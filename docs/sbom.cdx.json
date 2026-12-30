@@ -2,29 +2,92 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
   "serialNumber": "urn:uuid:6c9f6210-4b2a-4d7f-a8c1-90a2d5b8e101",
-  "version": 1,
+  "version": 2,
   "metadata": {
-    "timestamp": "2026-12-30T07:20:00Z",
+    "timestamp": "2026-12-30T10:30:00Z",
     "component": {
       "type": "application",
       "name": "Nubilith",
       "version": "0.1.0",
-      "description": "High-contrast monochrome macOS weather app with dynamic static Dock icon and Earth/Solar System planetary support.",
+      "description": "High-contrast monochrome macOS weather app with a non-animated condition-shape Dock icon.",
       "supplier": {
         "name": "CrispVane Labs",
         "url": ["https://crispvanelabs.com/nubilith"]
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "nubilith:sbom-scope",
+        "value": "Application, Apple system frameworks, bundled NASA reference data, and remote data services; zero bundled third-party packages."
+      },
+      {
+        "name": "nubilith:architecture",
+        "value": "arm64"
+      }
+    ]
   },
-  "components": [],
-  "externalReferences": [
+  "components": [
     {
-      "type": "website",
-      "url": "https://crispvanelabs.com/nubilith"
+      "type": "framework",
+      "bom-ref": "apple-weatherkit",
+      "supplier": { "name": "Apple Inc." },
+      "name": "WeatherKit",
+      "description": "Apple-provided macOS system framework used when the signed build carries the WeatherKit entitlement.",
+      "scope": "optional",
+      "externalReferences": [
+        { "type": "website", "url": "https://developer.apple.com/weatherkit/" }
+      ]
     },
     {
-      "type": "documentation",
-      "url": "https://crispvanelabs.com/nubilith/privacy"
+      "type": "library",
+      "bom-ref": "apple-swift-runtime",
+      "supplier": { "name": "Apple Inc." },
+      "name": "Swift Runtime",
+      "description": "Apple-provided language runtime linked by the macOS application.",
+      "scope": "required"
+    },
+    {
+      "type": "data",
+      "bom-ref": "nasa-planetary-reference",
+      "supplier": { "name": "NASA Goddard Space Flight Center" },
+      "name": "Planetary Fact Sheet reference values",
+      "description": "Bundled, explicitly labeled atmospheric reference summaries for non-Earth Solar System planets.",
+      "scope": "required",
+      "licenses": [{ "license": { "name": "Public Domain" } }],
+      "externalReferences": [
+        { "type": "website", "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/" }
+      ]
     }
+  ],
+  "services": [
+    {
+      "bom-ref": "open-meteo-forecast",
+      "provider": { "name": "Open-Meteo" },
+      "name": "Forecast and air-quality APIs",
+      "endpoints": [
+        "https://api.open-meteo.com/v1/forecast",
+        "https://air-quality-api.open-meteo.com/v1/air-quality"
+      ],
+      "authenticated": false,
+      "licenses": [{ "license": { "id": "CC-BY-4.0" } }]
+    },
+    {
+      "bom-ref": "open-meteo-geocoding",
+      "provider": { "name": "Open-Meteo" },
+      "name": "Geocoding API",
+      "endpoints": ["https://geocoding-api.open-meteo.com/v1/search"],
+      "authenticated": false
+    },
+    {
+      "bom-ref": "apple-weatherkit-service",
+      "provider": { "name": "Apple Inc." },
+      "name": "Apple WeatherKit",
+      "authenticated": true,
+      "description": "Apple-hosted weather service accessed through WeatherKit.framework when entitled."
+    }
+  ],
+  "externalReferences": [
+    { "type": "website", "url": "https://crispvanelabs.com/nubilith" },
+    { "type": "documentation", "url": "https://crispvanelabs.com/nubilith/privacy" }
   ]
 }

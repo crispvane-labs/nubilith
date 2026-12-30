@@ -23,8 +23,13 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    var isMainWindowVisible: Bool {
+        mainWindow?.isVisible == true && mainWindow?.isMiniaturized == false
+    }
+
     func showMainWindow() {
         if let mainWindow {
+            if mainWindow.isMiniaturized { mainWindow.deminiaturize(nil) }
             mainWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -42,7 +47,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
             onToggleSettings: { [weak self] in self?.toggleSettingsWindow() },
             onOpenHelpTopic: { [weak self] topic in self?.showHelpWindow(topic: topic) }
         )
-        window.contentView = NSHostingView(rootView: rootView)
+        setContent(rootView, of: window)
         geometryStore.restore(
             window: window,
             id: WindowID.main,
@@ -82,7 +87,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
             appState: appState,
             onCloseSettings: { [weak self] in self?.toggleSettingsWindow() }
         )
-        window.contentView = NSHostingView(rootView: rootView)
+        setContent(rootView, of: window)
 
         // First-open Settings window matches the exact width and height of the main window.
         geometryStore.restore(
@@ -100,9 +105,11 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
     func showHelpWindow(topic: HelpTopic?, focusSearch: Bool = false) {
         if let topic {
             appState.selectedHelpTopic = topic
+            appState.helpSearchQuery = ""
         }
         if focusSearch {
             appState.helpSearchQuery = ""
+            appState.helpSearchFocusRequests += 1
         }
 
         if let helpWindow {
@@ -117,7 +124,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             minSize: NSSize(width: 560, height: 440)
         )
-        window.contentView = NSHostingView(rootView: HelpWindowView(appState: appState))
+        setContent(HelpWindowView(appState: appState), of: window)
         geometryStore.restore(
             window: window,
             id: WindowID.help,
@@ -141,7 +148,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .resizable],
             minSize: NSSize(width: 460, height: 340)
         )
-        window.contentView = NSHostingView(rootView: AboutWindowView())
+        setContent(AboutWindowView(), of: window)
         geometryStore.restore(
             window: window,
             id: WindowID.about,
@@ -157,6 +164,13 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         if let settingsWindow { geometryStore.save(window: settingsWindow, id: WindowID.settings) }
         if let helpWindow { geometryStore.save(window: helpWindow, id: WindowID.help) }
         if let aboutWindow { geometryStore.save(window: aboutWindow, id: WindowID.about) }
+    }
+
+    /// Prevents SwiftUI from raising the window's minimum height beyond `minSize`.
+    private func setContent(_ rootView: some View, of window: NSWindow) {
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.sizingOptions = []
+        window.contentView = hostingView
     }
 
     private func makeWindow(

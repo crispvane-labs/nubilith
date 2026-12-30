@@ -94,6 +94,9 @@ struct ShortcutMappingView: View {
         .onDisappear {
             stopRecording()
         }
+        .onChange(of: appState.isSettingsWindowVisible) { _, visible in
+            if !visible { stopRecording() }
+        }
     }
 
     private func startRecording(for action: ShortcutAction) {
@@ -131,9 +134,7 @@ struct ShortcutMappingView: View {
                 control: flags.contains(.control)
             )
 
-            // Reserve macOS system Quit / Close / Hide / Copy / Paste / Undo combos
-            if candidate.command && !candidate.option && !candidate.control && !candidate.shift
-                && ["q", "w", "h", "m", "c", "v", "x", "z", "a"].contains(candidate.key) {
+            if ShortcutPolicy.isReserved(candidate) {
                 validationMessage = "\(candidate.displayString) is reserved by macOS system menus. Choose a different combination."
                 return nil
             }

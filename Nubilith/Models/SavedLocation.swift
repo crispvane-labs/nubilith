@@ -98,6 +98,22 @@ struct SavedLocation: Identifiable, Codable, Equatable, Sendable {
         }
     }
 
+    /// True when both records describe the same place (comparing region and coordinates so same-named
+    /// places in different states/regions such as Richmond VIC and Richmond NSW remain distinct).
+    func isSamePlace(as other: SavedLocation) -> Bool {
+        func same(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
+        guard kind == other.kind,
+              same(locality, other.locality),
+              same(country, other.country),
+              same(planet, other.planet),
+              same(adminRegion ?? "", other.adminRegion ?? "") else { return false }
+        guard let lat = latitude, let lon = longitude,
+              let otherLat = other.latitude, let otherLon = other.longitude else {
+            return latitude == nil && other.latitude == nil
+        }
+        return abs(lat - otherLat) < 0.01 && abs(lon - otherLon) < 0.01
+    }
+
     var searchableText: String {
         [locality, adminRegion ?? "", country, planet]
             .filter { !$0.isEmpty }

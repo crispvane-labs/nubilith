@@ -28,10 +28,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Reopen the main window when the user clicks the Dock icon (Mac App Store "Invisible Window" check).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            windowCoordinator.showMainWindow()
-        }
-        return true
+        guard !windowCoordinator.isMainWindowVisible else { return true }
+        windowCoordinator.showMainWindow()
+        return false
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        appState.syncLoginItemStatus()
+    }
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
+        true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -305,15 +312,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncMenuStates() {
         for (mode, menuItem) in appearanceMenuItems {
-            let isSelected = appState.appearanceMode == mode
-            menuItem.state = isSelected ? .on : .off
-            menuItem.title = isSelected ? "✓ \(mode.title)" : mode.title
+            menuItem.state = appState.appearanceMode == mode ? .on : .off
         }
 
-        if let loginItem = launchAtLoginMenuItem {
-            loginItem.state = appState.launchAtLogin ? .on : .off
-            loginItem.title = appState.launchAtLogin ? "✓ Launch App at Login" : "Launch App at Login"
-        }
+        launchAtLoginMenuItem?.state = appState.launchAtLogin ? .on : .off
 
         for (action, menuItem) in shortcutMenuItems {
             if let binding = appState.shortcutBinding(for: action) {
@@ -362,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func handleToggleLaunchAtLogin() {
-        appState.launchAtLogin.toggle()
+        appState.setLaunchAtLogin(!appState.launchAtLogin)
     }
 
     @objc private func handleCycleAppearance() {

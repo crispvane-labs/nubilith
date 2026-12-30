@@ -30,6 +30,8 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Nubilith optionally uses your Mac's approximate location to display local weather forecasts and update its static Dock weather icon.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Nubilith optionally uses your Mac's approximate location to display local weather forecasts and update its static Dock weather icon.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 CrispVane Labs. All rights reserved.</string>
 	<key>NSPrincipalClass</key>

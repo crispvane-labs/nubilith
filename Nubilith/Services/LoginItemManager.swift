@@ -7,25 +7,29 @@ final class LoginItemManager {
 
     private init() {}
 
+    /// macOS is the single source of truth; `.requiresApproval` counts as requested.
     var isRegisteredWithSystem: Bool {
-        SMAppService.mainApp.status == .enabled
+        let status = SMAppService.mainApp.status
+        return status == .enabled || status == .requiresApproval
     }
 
-    @discardableResult
+    var approvalNotice: String? {
+        SMAppService.mainApp.status == .requiresApproval
+            ? "macOS needs your approval. Turn on Nubilith in System Settings → General → Login Items & Extensions."
+            : nil
+    }
+
     func setEnabled(_ enabled: Bool) -> String? {
         do {
-            if enabled {
-                if SMAppService.mainApp.status != .enabled {
-                    try SMAppService.mainApp.register()
-                }
-            } else {
-                if SMAppService.mainApp.status == .enabled {
-                    try SMAppService.mainApp.unregister()
-                }
+            if enabled && !isRegisteredWithSystem {
+                try SMAppService.mainApp.register()
+            } else if !enabled && isRegisteredWithSystem {
+                try SMAppService.mainApp.unregister()
             }
-            return nil
+            return approvalNotice
         } catch {
-            return "macOS could not update Login Item registration until the app is placed in /Applications (\(error.localizedDescription)). Your preference is still saved."
+            return approvalNotice
+                ?? "macOS did not change the login item (\(error.localizedDescription)). Ensure Nubilith is in /Applications and try again."
         }
     }
 }

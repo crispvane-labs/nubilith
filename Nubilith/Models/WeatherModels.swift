@@ -59,7 +59,8 @@ enum WeatherConditionKind: String, Codable, CaseIterable, Sendable {
         case 95, 96, 99:
             return .thunderstorm
         default:
-            return isDay ? .partlyCloudyDay : .partlyCloudyNight
+            // Never present an unrecognized provider code as a real observation.
+            return .offlineUnknown
         }
     }
 }
@@ -68,7 +69,7 @@ struct HourlyForecastPoint: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let timestamp: Date
     let temperatureCelsius: Double
-    let precipitationProbability: Int
+    let precipitationProbability: Int?
     let condition: WeatherConditionKind
 }
 
@@ -77,7 +78,7 @@ struct DailyForecastPoint: Identifiable, Codable, Equatable, Sendable {
     let date: Date
     let lowCelsius: Double
     let highCelsius: Double
-    let precipitationProbability: Int
+    let precipitationProbability: Int?
     let condition: WeatherConditionKind
 }
 
@@ -101,6 +102,7 @@ struct WeatherAdvisory: Identifiable, Codable, Equatable, Sendable {
     let headline: String
     let summary: String
     let severity: String
+    var detailsURL: String? = nil
 }
 
 struct WeatherSnapshot: Codable, Equatable, Sendable {
@@ -121,6 +123,38 @@ struct WeatherSnapshot: Codable, Equatable, Sendable {
     let providerAttribution: String
     let providerLegalURL: String?
     let planetaryNotes: String?
+    var licenseURL: String? = nil
+    var utcOffsetSeconds: Int? = nil
+
+    var locationTimeZone: TimeZone {
+        utcOffsetSeconds.flatMap(TimeZone.init(secondsFromGMT:)) ?? .current
+    }
+
+    func upcomingHours(now: Date) -> [HourlyForecastPoint] {
+        hourly.filter { $0.timestamp > now.addingTimeInterval(-3600) }
+    }
+
+    func upcomingDays(now: Date) -> [DailyForecastPoint] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = locationTimeZone
+        let today = calendar.startOfDay(for: now)
+        return daily.filter { $0.date >= today }
+    }
+}
+
+enum ForecastTimeFormatter {
+    static func string(from date: Date, template: String, timeZone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date)
+    }
+
+    static func isToday(_ date: Date, now: Date, timeZone: TimeZone) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.isDate(date, inSameDayAs: now)
+    }
 }
 
 enum TemperatureFormatterHelper {
@@ -132,7 +166,7 @@ enum TemperatureFormatterHelper {
     }
 
     static func formatted(_ celsius: Double, unit: TemperatureUnit, includeUnit: Bool = true) -> String {
-        let value = Int(converted(celsius, unit: unit).rounded())
+        let value = SafeNumber.roundedInt(converted(celsius, unit: unit))
         return includeUnit ? "\(value)\(unit.symbol)" : "\(value)°"
     }
 }

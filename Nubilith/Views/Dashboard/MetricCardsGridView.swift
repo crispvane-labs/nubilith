@@ -69,7 +69,7 @@ struct MetricCardsGridView: View {
                 MetricCardItem(
                     id: "planet-wind",
                     title: "Typical Winds",
-                    value: m.windSpeedKmh.map { "\(Int($0.rounded())) km/h" } ?? "Unavailable",
+                    value: m.windSpeedKmh.map { "\(SafeNumber.roundedInt($0)) km/h" } ?? "Unavailable",
                     detail: "Upper cloud-top or surface wind reference"
                 ),
                 MetricCardItem(
@@ -103,7 +103,7 @@ struct MetricCardsGridView: View {
             MetricCardItem(
                 id: "wind",
                 title: "Wind",
-                value: m.windSpeedKmh.map { "\(Int($0.rounded())) km/h" } ?? "—",
+                value: m.windSpeedKmh.map { "\(SafeNumber.roundedInt($0)) km/h" } ?? "—",
                 detail: windDirectionNote(m.windDirectionDegrees)
             ),
             MetricCardItem(
@@ -127,13 +127,13 @@ struct MetricCardsGridView: View {
             MetricCardItem(
                 id: "pressure",
                 title: "Barometric Pressure",
-                value: m.pressureHpa.map { "\(Int($0.rounded())) hPa" } ?? "—",
+                value: m.pressureHpa.map { "\(SafeNumber.roundedInt($0)) hPa" } ?? "—",
                 detail: pressureNote(m.pressureHpa)
             ),
             MetricCardItem(
                 id: "sun",
                 title: "Sunrise & Sunset",
-                value: sunTimesValue(sunrise: m.sunrise, sunset: m.sunset),
+                value: sunTimesValue(sunrise: m.sunrise, sunset: m.sunset, timeZone: snapshot.locationTimeZone),
                 detail: "Local daylight window"
             ),
             MetricCardItem(
@@ -195,10 +195,11 @@ struct MetricCardsGridView: View {
     }
 
     private func windDirectionNote(_ degrees: Double?) -> String {
-        guard let degrees else { return "Direction unavailable" }
+        guard let degrees, degrees.isFinite else { return "Direction unavailable" }
         let compass = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
-        let index = Int(((degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) + 11.25) / 22.5) % 16
-        return "Blowing from \(compass[index]) (\(Int(degrees.rounded()))°)"
+        let normalized = (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        let index = SafeNumber.roundedInt(floor((normalized + 11.25) / 22.5)) % 16
+        return "Blowing from \(compass[max(0, index)]) (\(SafeNumber.roundedInt(normalized))°)"
     }
 
     private func humidityNote(_ humidity: Int?) -> String {
@@ -232,9 +233,9 @@ struct MetricCardsGridView: View {
         return "Standard sea-level range"
     }
 
-    private func sunTimesValue(sunrise: Date?, sunset: Date?) -> String {
-        let up = sunrise?.formatted(date: .omitted, time: .shortened) ?? "—"
-        let down = sunset?.formatted(date: .omitted, time: .shortened) ?? "—"
+    private func sunTimesValue(sunrise: Date?, sunset: Date?, timeZone: TimeZone) -> String {
+        let up = sunrise.map { ForecastTimeFormatter.string(from: $0, template: "jm", timeZone: timeZone) } ?? "—"
+        let down = sunset.map { ForecastTimeFormatter.string(from: $0, template: "jm", timeZone: timeZone) } ?? "—"
         return "\(up) / \(down)"
     }
 }

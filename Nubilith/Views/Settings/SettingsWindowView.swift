@@ -78,7 +78,7 @@ struct SettingsWindowView: View {
                 "Launch App at Login",
                 isSelected: appState.launchAtLogin
             ) {
-                appState.launchAtLogin.toggle()
+                appState.setLaunchAtLogin(!appState.launchAtLogin)
             }
 
             if let notice = appState.loginItemStatusNotice {
@@ -128,7 +128,7 @@ struct SettingsWindowView: View {
                 .font(MonochromeTypography.bodyBold)
 
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(WeatherProviderMode.allCases) { mode in
+                ForEach(WeatherProviderMode.available) { mode in
                     MonochromeButton(
                         mode.title,
                         isSelected: appState.weatherProviderMode == mode,

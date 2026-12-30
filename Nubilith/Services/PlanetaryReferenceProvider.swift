@@ -14,7 +14,7 @@ struct PlanetaryReferenceProvider: WeatherDataProvider {
 
         let metrics = WeatherMetrics(
             uvIndex: nil,
-            precipitationMm: 0,
+            precipitationMm: nil,
             windSpeedKmh: spec.typicalWindKmh,
             windDirectionDegrees: nil,
             humidityPercent: nil,
@@ -44,14 +44,16 @@ struct PlanetaryReferenceProvider: WeatherDataProvider {
             advisories: [],
             providerAttribution: "Planetary Reference Data — NASA Goddard Planetary Fact Sheet (Public Domain; Not Live Earth Telemetry)",
             providerLegalURL: "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
-            planetaryNotes: spec.notes
+            planetaryNotes: spec.notes,
+            licenseURL: nil,
+            utcOffsetSeconds: nil
         )
     }
 
     private struct PlanetarySpec {
         let meanTempC: Double
-        let highTempC: Double
-        let lowTempC: Double
+        let highTempC: Double?
+        let lowTempC: Double?
         let typicalWindKmh: Double?
         let pressureHpa: Double?
         let atmosphereSummary: String
@@ -64,8 +66,8 @@ struct PlanetaryReferenceProvider: WeatherDataProvider {
         case .mercury:
             return PlanetarySpec(
                 meanTempC: 167,
-                highTempC: 430,
-                lowTempC: -180,
+                highTempC: nil,
+                lowTempC: nil,
                 typicalWindKmh: 0,
                 pressureHpa: 0,
                 atmosphereSummary: "Ultra-thin Exosphere",
@@ -75,68 +77,68 @@ struct PlanetaryReferenceProvider: WeatherDataProvider {
         case .venus:
             return PlanetarySpec(
                 meanTempC: 464,
-                highTempC: 475,
-                lowTempC: 450,
-                typicalWindKmh: 360,
+                highTempC: nil,
+                lowTempC: nil,
+                typicalWindKmh: 3.6,
                 pressureHpa: 92_000,
                 atmosphereSummary: "Dense CO2 & Sulfuric Clouds",
                 skySummary: "Permanent Sulfuric Cloud Deck • Crushing Heat",
-                notes: "Venus experiences a runaway carbon-dioxide greenhouse effect with ~92 bar surface pressure and high-altitude super-rotating cloud winds."
+                notes: "Venus experiences a runaway carbon-dioxide greenhouse effect with ~92 bar surface pressure. Surface winds are gentle (0.3 to 1.0 m/s); upper cloud-top winds are far faster."
             )
         case .mars:
             return PlanetarySpec(
                 meanTempC: -65,
-                highTempC: 20,
-                lowTempC: -140,
-                typicalWindKmh: 35,
-                pressureHpa: 6.1,
+                highTempC: -31,
+                lowTempC: -89,
+                typicalWindKmh: 36,
+                pressureHpa: 6.4,
                 atmosphereSummary: "Thin CO2 • Periodic Dust",
                 skySummary: "Cold Arid CO2 Sky • Occasional Dust Storms",
-                notes: "Mars has a tenuous carbon-dioxide atmosphere (~0.6% of Earth's sea-level pressure) with cold nights and seasonal regional or global dust activity."
+                notes: "Mars has a tenuous carbon-dioxide atmosphere (~0.6% of Earth's sea-level pressure) with cold nights and seasonal regional or global dust activity. Range reflects Viking 1 daily surface values."
             )
         case .jupiter:
             return PlanetarySpec(
                 meanTempC: -110,
                 highTempC: -108,
-                lowTempC: -145,
+                lowTempC: -161,
                 typicalWindKmh: 540,
                 pressureHpa: 1000,
                 atmosphereSummary: "Hydrogen / Helium Gas Giant",
                 skySummary: "Banded Ammonia Cloud Tops • Jet-Stream Storms",
-                notes: "Reference values reflect the 1-bar upper cloud-top level. Jupiter has no solid surface and hosts long-lived anticyclonic storm systems."
+                notes: "Range spans the 1-bar and 0.1-bar cloud levels. Jupiter has no solid surface and hosts long-lived anticyclonic storm systems."
             )
         case .saturn:
             return PlanetarySpec(
                 meanTempC: -140,
-                highTempC: -130,
-                lowTempC: -178,
-                typicalWindKmh: 1600,
+                highTempC: -139,
+                lowTempC: -189,
+                typicalWindKmh: 1440,
                 pressureHpa: 1000,
                 atmosphereSummary: "Hydrogen / Helium Gas Giant",
                 skySummary: "High-Speed Equatorial Winds • Ammonia Haze",
-                notes: "Reference values reflect the 1-bar upper cloud layer. Saturn's upper atmosphere produces some of the fastest planetary winds in the Solar System."
+                notes: "Range spans the 1-bar and 0.1-bar cloud levels. Saturn's upper atmosphere produces some of the fastest planetary winds in the Solar System."
             )
         case .uranus:
             return PlanetarySpec(
                 meanTempC: -195,
-                highTempC: -190,
-                lowTempC: -224,
+                highTempC: -197,
+                lowTempC: -220,
                 typicalWindKmh: 900,
                 pressureHpa: 1000,
                 atmosphereSummary: "Hydrogen, Helium & Methane",
                 skySummary: "Frigid Methane Cloud Layer • Extreme Axial Tilt",
-                notes: "Reference values reflect the 1-bar cloud-top level. Uranus rotates nearly on its side (~98° tilt), creating decades-long polar seasons."
+                notes: "Range spans the 1-bar and 0.1-bar cloud levels. Uranus rotates nearly on its side (~98° tilt), creating decades-long polar seasons."
             )
         case .neptune:
             return PlanetarySpec(
                 meanTempC: -200,
-                highTempC: -195,
+                highTempC: -201,
                 lowTempC: -218,
-                typicalWindKmh: 2100,
+                typicalWindKmh: 2088,
                 pressureHpa: 1000,
                 atmosphereSummary: "Hydrogen, Helium & Methane",
                 skySummary: "Supersonic Cloud Winds • Deep Methane Ice Clouds",
-                notes: "Reference values reflect the 1-bar cloud-top level. Neptune sustains the fastest recorded winds in the Solar System."
+                notes: "Range spans the 1-bar and 0.1-bar cloud levels. Neptune sustains the fastest recorded winds in the Solar System."
             )
         case .earth:
             return PlanetarySpec(
