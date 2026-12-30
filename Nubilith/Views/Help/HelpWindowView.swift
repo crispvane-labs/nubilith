@@ -8,24 +8,47 @@ struct HelpWindowView: View {
         MonochromePalette(isDark: colorScheme == .dark)
     }
 
+    private var parsedHelpQuery: (node: BooleanSearchParser.Node?, error: String?) {
+        do {
+            return (try BooleanSearchParser.parse(appState.helpSearchQuery), nil)
+        } catch {
+            return (nil, error.localizedDescription)
+        }
+    }
+
     private var filteredTopics: [HelpTopic] {
-        let query = appState.helpSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !query.isEmpty else { return HelpTopic.alphabetical }
+        guard let node = parsedHelpQuery.node else { return HelpTopic.alphabetical }
         return HelpTopic.alphabetical.filter { topic in
-            topic.title.lowercased().contains(query) || topic.bodyText.lowercased().contains(query)
+            let doc = BooleanSearchDocument(
+                fullText: "\(topic.title) \(topic.bodyText)",
+                fields: ["title": topic.title]
+            )
+            return BooleanSearchParser.matches(node: node, document: doc)
         }
     }
 
     var body: some View {
+        let queryState = parsedHelpQuery
+
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Nubilith Help")
                     .font(MonochromeTypography.title)
 
                 MonochromeTextField(
-                    placeholder: "Search Help topics...",
-                    text: $appState.helpSearchQuery
+                    placeholder: "Search Help (AND, OR, NOT, \"phrase\", *, ?)...",
+                    text: $appState.helpSearchQuery,
+                    disableAutocomplete: true
                 )
+
+                if let error = queryState.error {
+                    Text(error)
+                        .font(MonochromeTypography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(AlternatingDottedBorder(cornerRadius: 8, lineWidth: 2))
+                }
             }
             .padding(20)
 

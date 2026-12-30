@@ -5,11 +5,43 @@ struct LocationsSidebarView: View {
     @ObservedObject var appState: AppState
     @ObservedObject var locationService: LocationService
 
+    @State private var searchQuery: String = ""
+
     private var palette: MonochromePalette {
         MonochromePalette(isDark: colorScheme == .dark)
     }
 
+    private var parsedSearch: (node: BooleanSearchParser.Node?, error: String?) {
+        do {
+            return (try BooleanSearchParser.parse(searchQuery), nil)
+        } catch {
+            return (nil, error.localizedDescription)
+        }
+    }
+
+    private var filteredSavedLocations: [SavedLocation] {
+        guard let node = parsedSearch.node else {
+            return appState.savedLocations
+        }
+        return appState.savedLocations.filter { loc in
+            let doc = BooleanSearchDocument(
+                fullText: loc.searchableText,
+                fields: [
+                    "planet": loc.planet,
+                    "country": loc.country,
+                    "city": loc.locality,
+                    "suburb": loc.locality,
+                    "region": loc.adminRegion ?? ""
+                ]
+            )
+            return BooleanSearchParser.matches(node: node, document: doc)
+        }
+    }
+
     var body: some View {
+        let searchResult = parsedSearch
+        let visibleSaved = filteredSavedLocations
+
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Locations")
@@ -18,6 +50,21 @@ struct LocationsSidebarView: View {
                 MonochromeButton("Add Location") {
                     appState.isAddLocationSheetPresented = true
                 }
+            }
+
+            MonochromeTextField(
+                placeholder: "Search (AND, OR, NOT, \"phrase\", *, ?, planet:...)",
+                text: $searchQuery,
+                disableAutocomplete: true
+            )
+
+            if let error = searchResult.error {
+                Text(error)
+                    .font(MonochromeTypography.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(AlternatingDottedBorder(cornerRadius: 8, lineWidth: 2))
             }
 
             Divider().overlay(palette.border)
@@ -33,8 +80,15 @@ struct LocationsSidebarView: View {
                             .padding(14)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .overlay(AlternatingDottedBorder(cornerRadius: 10, lineWidth: 2))
+                    } else if visibleSaved.isEmpty {
+                        Text("No saved locations matched your Boolean search.")
+                            .font(MonochromeTypography.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .overlay(AlternatingDottedBorder(cornerRadius: 10, lineWidth: 2))
                     } else {
-                        ForEach(appState.savedLocations) { location in
+                        ForEach(visibleSaved) { location in
                             locationRow(for: location, isCurrentDevice: false)
                         }
                     }
@@ -43,7 +97,7 @@ struct LocationsSidebarView: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 320, idealWidth: 350, maxWidth: 400, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: 320, idealWidth: 360, maxWidth: 420, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .foregroundStyle(palette.foreground)
     }
