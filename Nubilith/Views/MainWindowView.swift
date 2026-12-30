@@ -27,6 +27,10 @@ struct MainWindowView: View {
 
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 20) {
+                        if let snapshot = appState.selectedWeatherSnapshot, !snapshot.advisories.isEmpty {
+                            WeatherAdvisoryBannerView(advisories: snapshot.advisories)
+                        }
+
                         CurrentHeroView(
                             location: appState.selectedLocation,
                             snapshot: appState.selectedWeatherSnapshot,
@@ -47,6 +51,13 @@ struct MainWindowView: View {
                         if let snapshot = appState.selectedWeatherSnapshot, !snapshot.daily.isEmpty {
                             DailyForecastView(
                                 daily: snapshot.daily,
+                                unit: appState.temperatureUnit
+                            )
+                        }
+
+                        if let snapshot = appState.selectedWeatherSnapshot {
+                            MetricCardsGridView(
+                                snapshot: snapshot,
                                 unit: appState.temperatureUnit
                             )
                         }
