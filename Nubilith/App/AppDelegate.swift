@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var appearanceMenuItems: [AppearanceMode: NSMenuItem] = [:]
     private var launchAtLoginMenuItem: NSMenuItem?
+    private var shortcutMenuItems: [ShortcutAction: NSMenuItem] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         appState.applyAppearance()
@@ -129,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         addLocation.target = self
         menu.addItem(addLocation)
+        shortcutMenuItems[.addLocation] = addLocation
 
         let refreshWeather = NSMenuItem(
             title: "Refresh Weather",
@@ -137,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         refreshWeather.target = self
         menu.addItem(refreshWeather)
+        shortcutMenuItems[.refreshWeather] = refreshWeather
 
         let showMain = NSMenuItem(
             title: "Show Main Window",
@@ -145,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         showMain.target = self
         menu.addItem(showMain)
+        shortcutMenuItems[.showMainWindow] = showMain
 
         menu.addItem(.separator())
 
@@ -227,6 +231,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
+        let cycleAppearance = NSMenuItem(
+            title: "Cycle Light / Dark / Auto Mode",
+            action: #selector(handleCycleAppearance),
+            keyEquivalent: ""
+        )
+        cycleAppearance.target = self
+        menu.addItem(cycleAppearance)
+        shortcutMenuItems[.cycleAppearance] = cycleAppearance
+
         let openSettings = NSMenuItem(
             title: "Show / Hide Settings Window",
             action: #selector(handleToggleSettingsWindow),
@@ -234,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         openSettings.target = self
         menu.addItem(openSettings)
+        shortcutMenuItems[.toggleSettings] = openSettings
 
         item.submenu = menu
         return item
@@ -300,6 +314,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             loginItem.state = appState.launchAtLogin ? .on : .off
             loginItem.title = appState.launchAtLogin ? "✓ Launch App at Login" : "Launch App at Login"
         }
+
+        for (action, menuItem) in shortcutMenuItems {
+            if let binding = appState.shortcutBinding(for: action) {
+                menuItem.keyEquivalent = binding.key
+                menuItem.keyEquivalentModifierMask = binding.modifierMask
+            } else {
+                menuItem.keyEquivalent = ""
+                menuItem.keyEquivalentModifierMask = []
+            }
+        }
     }
 
     // MARK: - Actions
@@ -339,6 +363,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func handleToggleLaunchAtLogin() {
         appState.launchAtLogin.toggle()
+    }
+
+    @objc private func handleCycleAppearance() {
+        appState.cycleAppearanceMode()
     }
 
     @objc private func handleSearchHelp() {

@@ -1,4 +1,51 @@
+import AppKit
 import Foundation
+
+enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
+    case refreshWeather
+    case addLocation
+    case toggleSettings
+    case showMainWindow
+    case cycleAppearance
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .refreshWeather: return "Refresh Weather"
+        case .addLocation: return "Add Location"
+        case .toggleSettings: return "Show / Hide Settings Window"
+        case .showMainWindow: return "Show Main Window"
+        case .cycleAppearance: return "Cycle Light / Dark / Auto Mode"
+        }
+    }
+}
+
+struct ShortcutBinding: Codable, Equatable, Sendable {
+    let key: String
+    let command: Bool
+    let option: Bool
+    let shift: Bool
+    let control: Bool
+
+    var displayString: String {
+        var prefix = ""
+        if control { prefix += "⌃" }
+        if option { prefix += "⌥" }
+        if shift { prefix += "⇧" }
+        if command { prefix += "⌘" }
+        return prefix + key.uppercased()
+    }
+
+    var modifierMask: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if command { flags.insert(.command) }
+        if option { flags.insert(.option) }
+        if shift { flags.insert(.shift) }
+        if control { flags.insert(.control) }
+        return flags
+    }
+}
 
 enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case light

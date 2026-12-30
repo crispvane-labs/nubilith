@@ -18,6 +18,7 @@ final class AppState: ObservableObject {
         static let selectedLocationID = "nubilith.selectedLocationID"
         static let dockSourceLocationID = "nubilith.dockSourceLocationID"
         static let weatherProviderMode = "nubilith.weatherProviderMode"
+        static let shortcutBindings = "nubilith.shortcutBindings"
     }
 
     @Published var appearanceMode: AppearanceMode {
@@ -88,6 +89,15 @@ final class AppState: ObservableObject {
         }
     }
 
+    @Published var shortcutBindings: [String: ShortcutBinding] {
+        didSet {
+            if let encoded = try? JSONEncoder().encode(shortcutBindings) {
+                defaults.set(encoded, forKey: Keys.shortcutBindings)
+            }
+            onMenuStateDidChange?()
+        }
+    }
+
     @Published var snapshotsByLocationID: [String: WeatherSnapshot] = [:]
     @Published var weatherErrorsByLocationID: [String: String] = [:]
     @Published var isRefreshingWeather: Bool = false
@@ -127,6 +137,15 @@ final class AppState: ObservableObject {
         let loadedDockSourceID = defaults.string(forKey: Keys.dockSourceLocationID)
             ?? SavedLocation.currentDeviceID
 
+        let decodedShortcuts: [String: ShortcutBinding]
+        if let data = defaults.data(forKey: Keys.shortcutBindings),
+           let loaded = try? JSONDecoder().decode([String: ShortcutBinding].self, from: data) {
+            decodedShortcuts = loaded
+        } else {
+            // All custom shortcuts are unassigned by default.
+            decodedShortcuts = [:]
+        }
+
         self.appearanceMode = savedAppearance
         self.launchAtLogin = savedLaunch
         self.temperatureUnit = savedUnit
@@ -136,6 +155,39 @@ final class AppState: ObservableObject {
         self.savedLocations = decodedLocations
         self.selectedLocationID = loadedSelectedID
         self.dockSourceLocationID = loadedDockSourceID
+        self.shortcutBindings = decodedShortcuts
+    }
+
+    func shortcutBinding(for action: ShortcutAction) -> ShortcutBinding? {
+        shortcutBindings[action.rawValue]
+    }
+
+    func setShortcut(_ binding: ShortcutBinding?, for action: ShortcutAction) {
+        if let binding {
+            shortcutBindings[action.rawValue] = binding
+        } else {
+            shortcutBindings.removeValue(forKey: action.rawValue)
+        }
+    }
+
+    func clearAllShortcuts() {
+        shortcutBindings = [:]
+    }
+
+    func actionConflicting(with candidate: ShortcutBinding, excluding action: ShortcutAction) -> ShortcutAction? {
+        for other in ShortcutAction.allCases where other != action {
+            if shortcutBindings[other.rawValue] == candidate {
+                return other
+            }
+        }
+        return nil
+    }
+
+    func cycleAppearanceMode() {
+        let all = AppearanceMode.allCases
+        if let idx = all.firstIndex(of: appearanceMode) {
+            appearanceMode = all[(idx + 1) % all.count]
+        }
     }
 
     var selectedWeatherSnapshot: WeatherSnapshot? {

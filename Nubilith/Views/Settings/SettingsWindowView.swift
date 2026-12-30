@@ -28,7 +28,7 @@ struct SettingsWindowView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     appearanceSection
                     loginSection
-                    shortcutSection
+                    ShortcutMappingView(appState: appState)
                     unitsAndRefreshSection
                 }
                 .padding(24)
@@ -85,26 +85,6 @@ struct SettingsWindowView: View {
                 Text(notice)
                     .font(MonochromeTypography.body)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.border, lineWidth: 2)
-        )
-    }
-
-    private var shortcutSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Shortcut Mapping")
-                .font(MonochromeTypography.headline)
-            Text("All custom app shortcut keys are unassigned by default. Interactive manual shortcut assignment will be completed in Feature 8.")
-                .font(MonochromeTypography.body)
-                .fixedSize(horizontal: false, vertical: true)
-
-            MonochromeButton("Shortcut Mapping (Unassigned by Default)") {
-                // Interactive recorder wired in Feature 8.
             }
         }
         .padding(20)
