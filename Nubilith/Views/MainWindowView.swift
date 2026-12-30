@@ -164,19 +164,41 @@ struct MainWindowView: View {
 
     private var dockSourceCard: some View {
         let dockSource = appState.dockSourceLocation
+        let dockSnapshot = appState.dockSourceWeatherSnapshot
 
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Pinned Static Dock Icon Source")
-                .font(MonochromeTypography.headline)
-                .fixedSize(horizontal: false, vertical: true)
+        return HStack(alignment: .center, spacing: 20) {
+            if let previewImage = appState.currentDockPreviewImage {
+                Image(nsImage: previewImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 92, height: 92)
+                    .accessibilityLabel("Live static Dock weather icon preview")
+            }
 
-            Text("\(dockSource.displayTitle) (\(dockSource.planet))")
-                .font(MonochromeTypography.bodyBold)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Pinned Static Dock Icon Source")
+                    .font(MonochromeTypography.headline)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Text("This pinned location is persisted locally and will drive Nubilith's live static monochrome Dock icon (Feature 4) even while you browse other saved locations.")
+                Text("\(dockSource.displayTitle) (\(dockSource.planet))")
+                    .font(MonochromeTypography.bodyBold)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(
+                    dockSnapshot.map {
+                        "Active Static Icon: \($0.condition.summaryLabel) • \(TemperatureFormatterHelper.formatted($0.temperatureCelsius, unit: appState.temperatureUnit))"
+                    } ?? "Active Static Icon: Waiting for pinned location weather reading."
+                )
                 .font(MonochromeTypography.body)
                 .fixedSize(horizontal: false, vertical: true)
+
+                MonochromeButton(
+                    "Show Temperature on Static Dock Icon",
+                    isSelected: appState.showDockTemperature
+                ) {
+                    appState.showDockTemperature.toggle()
+                }
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)

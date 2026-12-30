@@ -24,6 +24,7 @@ final class AppState: ObservableObject {
         didSet {
             defaults.set(appearanceMode.rawValue, forKey: Keys.appearanceMode)
             applyAppearance()
+            updateDockIcon()
             onMenuStateDidChange?()
         }
     }
@@ -39,6 +40,7 @@ final class AppState: ObservableObject {
     @Published var temperatureUnit: TemperatureUnit {
         didSet {
             defaults.set(temperatureUnit.rawValue, forKey: Keys.temperatureUnit)
+            updateDockIcon()
         }
     }
 
@@ -52,6 +54,7 @@ final class AppState: ObservableObject {
     @Published var showDockTemperature: Bool {
         didSet {
             defaults.set(showDockTemperature, forKey: Keys.showDockTemperature)
+            updateDockIcon()
         }
     }
 
@@ -80,6 +83,7 @@ final class AppState: ObservableObject {
     @Published var dockSourceLocationID: String {
         didSet {
             defaults.set(dockSourceLocationID, forKey: Keys.dockSourceLocationID)
+            updateDockIcon()
             Task { await refreshWeather(for: dockSourceLocation) }
         }
     }
@@ -87,6 +91,7 @@ final class AppState: ObservableObject {
     @Published var snapshotsByLocationID: [String: WeatherSnapshot] = [:]
     @Published var weatherErrorsByLocationID: [String: String] = [:]
     @Published var isRefreshingWeather: Bool = false
+    @Published var currentDockPreviewImage: NSImage?
 
     @Published var isSettingsWindowVisible: Bool = false
     @Published var isAddLocationSheetPresented: Bool = false
@@ -150,14 +155,57 @@ final class AppState: ObservableObject {
             guard let self else { return }
             Task { await self.refreshWeather(for: self.currentDeviceLocation) }
         }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.updateDockIcon()
+            }
+        }
         WeatherRefreshScheduler.shared.start(interval: refreshInterval) { [weak self] in
             guard let self else { return }
             Task { await self.refreshSelectedAndDockLocations() }
         }
+        updateDockIcon()
         Task {
             await loadCachedSnapshots()
             await refreshSelectedAndDockLocations()
         }
+    }
+
+    func effectiveIsDarkAppearance() -> Bool {
+        switch appearanceMode {
+        case .light:
+            return false
+        case .dark:
+            return true
+        case .auto:
+            let match = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+            return match == .darkAqua
+        }
+    }
+
+    func updateDockIcon() {
+        let snapshot = dockSourceWeatherSnapshot
+        let condition = snapshot?.condition ?? .offlineUnknown
+        let tempText: String?
+        if showDockTemperature, let snapshot {
+            tempText = TemperatureFormatterHelper.formatted(
+                snapshot.temperatureCelsius,
+                unit: temperatureUnit,
+                includeUnit: false
+            )
+        } else {
+            tempText = nil
+        }
+
+        currentDockPreviewImage = DockIconRenderer.shared.applyToDock(
+            condition: condition,
+            temperatureText: tempText,
+            isDark: effectiveIsDarkAppearance()
+        )
     }
 
     func loadCachedSnapshots() async {
@@ -166,6 +214,7 @@ final class AppState: ObservableObject {
                 snapshotsByLocationID[location.id] = cached
             }
         }
+        updateDockIcon()
     }
 
     func refreshSelectedAndDockLocations() async {
@@ -205,6 +254,9 @@ final class AppState: ObservableObject {
         }
 
         isRefreshingWeather = false
+        if location.id == dockSourceLocation.id {
+            updateDockIcon()
+        }
     }
 
     var currentDeviceLocation: SavedLocation {
