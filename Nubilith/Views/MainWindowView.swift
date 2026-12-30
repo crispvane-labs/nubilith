@@ -3,10 +3,10 @@ import SwiftUI
 struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var appState: AppState
+    @ObservedObject private var locationService = LocationService.shared
+
     let onToggleSettings: () -> Void
     let onOpenHelpTopic: (HelpTopic) -> Void
-
-    @State private var sampleTextboxValue: String = ""
 
     private var palette: MonochromePalette {
         MonochromePalette(isDark: colorScheme == .dark)
@@ -17,18 +17,32 @@ struct MainWindowView: View {
             headerBar
             Divider().overlay(palette.border)
 
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 20) {
-                    statusCard
-                    appearanceQuickControls
-                    accessibilitySampleCard
+            HStack(spacing: 0) {
+                LocationsSidebarView(
+                    appState: appState,
+                    locationService: locationService
+                )
+
+                Divider().overlay(palette.border)
+
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        selectedLocationSummaryCard
+                        dockSourceCard
+                        appearanceQuickControls
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(24)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .background(palette.background)
         .foregroundStyle(palette.foreground)
+        .sheet(isPresented: $appState.isAddLocationSheetPresented) {
+            AddLocationSheet(appState: appState) {
+                appState.isAddLocationSheetPresented = false
+            }
+        }
     }
 
     private var headerBar: some View {
@@ -54,28 +68,44 @@ struct MainWindowView: View {
         .background(palette.background)
     }
 
-    private var statusCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Feature 1 Shell Ready")
+    private var selectedLocationSummaryCard: some View {
+        let active = appState.selectedLocation
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Selected Location")
                 .font(MonochromeTypography.headline)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("This foundational shell verifies Nubilith's accessible monochrome Light/Dark/Auto theme, elderly-readable typography (>= 16 pt), 14-inch MacBook Pro default window sizing, multi-monitor window persistence, alphabetized menu bar, and resident Dock window reopen behavior.")
+            Text(active.displayTitle)
+                .font(MonochromeTypography.title)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(active.displaySubtitle)
                 .font(MonochromeTypography.body)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 12) {
-                Text("Active Appearance:")
+                Text("Planet:")
                     .font(MonochromeTypography.bodyBold)
-                Text(appState.appearanceMode.title)
+                Text(active.planet)
                     .font(MonochromeTypography.body)
             }
 
-            HStack(spacing: 12) {
-                Text("Launch App at Login:")
-                    .font(MonochromeTypography.bodyBold)
-                Text(appState.launchAtLogin ? "Enabled" : "Disabled")
+            if let lat = active.latitude, let lon = active.longitude {
+                HStack(spacing: 12) {
+                    Text("Approximate Coordinates:")
+                        .font(MonochromeTypography.bodyBold)
+                    Text(String(format: "%.2f°, %.2f°", lat, lon))
+                        .font(MonochromeTypography.body)
+                }
+            } else if active.kind == .planetaryReference {
+                Text("Planetary Reference Mode: NASA public-domain Solar System atmospheric reference data will be displayed in Feature 3 (explicitly labeled as reference data, not live Earth telemetry).")
                     .font(MonochromeTypography.body)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Click Refresh Current Location in the sidebar to detect your Mac's approximate location, or add a manual location.")
+                    .font(MonochromeTypography.body)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(20)
@@ -85,6 +115,28 @@ struct MainWindowView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(palette.border, lineWidth: 2)
         )
+    }
+
+    private var dockSourceCard: some View {
+        let dockSource = appState.dockSourceLocation
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Pinned Static Dock Icon Source")
+                .font(MonochromeTypography.headline)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("\(dockSource.displayTitle) (\(dockSource.planet))")
+                .font(MonochromeTypography.bodyBold)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("This pinned location is persisted locally and will drive Nubilith's live static monochrome Dock icon (Feature 4) even while you browse other saved locations.")
+                .font(MonochromeTypography.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.background)
+        .overlay(AlternatingDottedBorder(cornerRadius: 12, lineWidth: 2))
     }
 
     private var appearanceQuickControls: some View {
@@ -103,31 +155,6 @@ struct MainWindowView: View {
                     }
                 }
             }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.background)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.border, lineWidth: 2)
-        )
-    }
-
-    private var accessibilitySampleCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Monochrome Controls & Dotted-Border Verification")
-                .font(MonochromeTypography.headline)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("Verify high-contrast placeholder text (pure black in Light mode, pure white in Dark mode), alternating black-and-white dotted borders, and isolated Help windows.")
-                .font(MonochromeTypography.body)
-                .fixedSize(horizontal: false, vertical: true)
-
-            MonochromeTextField(
-                placeholder: "High-contrast placeholder preview (Feature 2 adds Location & Planet entry)",
-                text: $sampleTextboxValue,
-                disableAutocomplete: true
-            )
 
             HStack(spacing: 12) {
                 MonochromeButton(
@@ -145,6 +172,9 @@ struct MainWindowView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.background)
-        .overlay(AlternatingDottedBorder(cornerRadius: 12, lineWidth: 2))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(palette.border, lineWidth: 2)
+        )
     }
 }

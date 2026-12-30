@@ -121,6 +121,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSMenuItem()
         let menu = NSMenu(title: "File")
 
+        let addLocation = NSMenuItem(
+            title: "Add Location...",
+            action: #selector(handleAddLocation),
+            keyEquivalent: ""
+        )
+        addLocation.target = self
+        menu.addItem(addLocation)
+
         let showMain = NSMenuItem(
             title: "Show Main Window",
             action: #selector(handleShowMainWindow),
@@ -289,6 +297,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func handleAbout() {
         windowCoordinator.showAboutWindow()
+    }
+
+    @objc private func handleAddLocation() {
+        windowCoordinator.showMainWindow()
+        appState.isAddLocationSheetPresented = true
     }
 
     @objc private func handleShowMainWindow() {
