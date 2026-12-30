@@ -1,0 +1,30 @@
+# macOS & Xcode
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+build/
+.build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.app
+*.dmg
+*.pkg
+
+# Secrets, Signing & Environment
+.env
+.env.*
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.keystore
+*.jks
+dist/
+
+# Logs & Temporary
+*.log
+*.tmp
+.swiftpm/
